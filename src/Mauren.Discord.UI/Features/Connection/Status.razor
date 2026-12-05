@@ -1,0 +1,173 @@
+@using Mauren.Discord.Application.Abstractions.Messaging
+@using Mauren.Discord.Application.Features.Connection
+@using global::Discord
+@attribute [Route(Routes.Connection.Status)]
+@inject IDispatcher Dispatcher
+
+<PageTitle>Status</PageTitle>
+
+<div class="vstack gap-2">
+
+    <TitleCard Title="Status" Subtitle="View Discord Gateway Connection Status" />
+
+    @if (String.IsNullOrWhiteSpace(_errorMessage) is false)
+    {
+        <Alert Variant="danger" IsDismissible="true">@_errorMessage</Alert>
+    }
+
+    <PageCard Title="Current Connection Status">
+
+        <Actions>
+
+            <form method="post" @formname="refresh-connection" @onsubmit="LoadStatusAsync" data-enhance>
+
+                <AntiforgeryToken />
+
+                <button class="btn btn-sm btn-outline-secondary" type="submit" title="Refresh">
+
+                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+
+                    Refresh
+
+                </button>
+
+            </form>
+
+        </Actions>
+
+        <ChildContent>
+
+            @if (_status is not null)
+            {
+                <div class="vstack gap-3">
+
+                    @* Bot Identity & State Badges *@
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 border-bottom">
+
+                        <div class="d-flex align-items-center gap-2">
+
+                            @if (String.IsNullOrWhiteSpace(_status.BotAvatarUrl) is false)
+                            {
+                                <img src="@_status.BotAvatarUrl" alt="@_status.BotUsername" width="40" height="40" class="rounded-circle" />
+                            }
+
+                            <div>
+
+                                <div class="fw-semibold">@(_status.BotUsername ?? "Not Logged In")</div>
+
+                                @if (_status.BotId is UInt64 botId)
+                                {
+                                    <div class="small text-muted">ID: @botId</div>
+                                }
+
+                            </div>
+
+                        </div>
+
+                        <div class="hstack gap-2">
+
+                            <span class="badge @GetStateBadgeClass(_status.ConnectionState)">@_status.ConnectionState</span>
+
+                            <span class="badge text-bg-secondary">@_status.LoginState</span>
+
+                            <span class="badge text-bg-secondary">Shard @_status.ShardId</span>
+
+                        </div>
+                
+                    </div>
+
+                    @* Gateway Metric Cards *@
+                    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 g-3">
+                    
+                        <div class="col">
+                        
+                            <StatisticCard Label="Gateway Latency"
+                                           Value="@(_status.ConnectionState == ConnectionState.Connected ? $"{_status.Latency} ms" : "—")"
+                                           Subtitle="@(_status.LastHeartbeatAt is DateTimeOffset heartbeat ? $"Heartbeat {heartbeat.ToLocalTime():T}" : "No heartbeat yet")"
+                                           Icon="speedometer2" />
+                        </div>
+                    
+                        <div class="col">
+                        
+                            <StatisticCard Label="Gateway Uptime"
+                                           Value="@FormatUptime(_status.ConnectedSince)"
+                                           Subtitle="@(_status.ConnectedSince is DateTimeOffset since ? $"Since {since.ToLocalTime():g}" : "Disconnected")"
+                                           Icon="clock-history" />
+                    
+                        </div>
+                    
+                        <div class="col">
+                        
+                            <StatisticCard Label="Connected Guilds"
+                                           Value="@_status.GuildCount.ToString()"
+                                           Subtitle="@($"Presence: {_status.UserStatus}")"
+                                           Icon="people-fill" />
+                                   
+                        </div>
+                    
+                        <div class="col">
+                        
+                            <StatisticCard Label="Disconnects"
+                                           Value="@_status.DisconnectCount.ToString()"
+                                           Subtitle="@(_status.LastDisconnectReason ?? "No disconnects recorded")"
+                                           Icon="plug" />
+                                   
+                        </div>
+                    
+                    </div>
+
+                </div>
+                
+            }
+            
+        </ChildContent>
+
+    </PageCard>
+    
+</div>
+
+@code {
+    private ConnectionStatus? _status;
+    private String? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadStatusAsync();
+    }
+
+    private async Task LoadStatusAsync()
+    {
+        _errorMessage = null;
+
+        Result<ConnectionStatus> result = await Dispatcher.DispatchAsync<GetConnectionStatusQuery, ConnectionStatus>(new GetConnectionStatusQuery());
+
+        if (result.Error is String error)
+        {
+            _errorMessage = error;
+            return;
+        }
+
+        result.TryGetValue(out _status);
+    }
+
+    private static String GetStateBadgeClass(ConnectionState state) => state switch
+    {
+        ConnectionState.Connected => "text-bg-success",
+        ConnectionState.Connecting => "text-bg-warning",
+        ConnectionState.Disconnecting => "text-bg-warning",
+        ConnectionState.Disconnected => "text-bg-danger",
+        _ => String.Empty,
+    };
+
+    private static String FormatUptime(DateTimeOffset? connectedSince)
+    {
+        if (connectedSince is null) return "-";
+        TimeSpan elapsed = DateTimeOffset.UtcNow - connectedSince.Value;
+        return elapsed.TotalDays switch
+        {
+            Double value when value >= 1 => $"{(Int32)elapsed.TotalDays}d {elapsed.Hours}h {elapsed.Minutes}m",
+            Double value when value < 1 => $"{elapsed.Hours}h {elapsed.Minutes}m {elapsed.Seconds}s",
+            _ => throw new InvalidOperationException(),
+        };
+    }
+}

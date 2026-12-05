@@ -1,0 +1,25 @@
+@using Mauren.Discord.UI.Features.Shared.Components
+@inherits LayoutComponentBase
+@layout Mauren.Discord.UI.Features.Shared.ModuleLayout
+
+<SidebarPane>
+
+    <Aside>
+
+        <Sidebar Title="Connection" Icon="reception-4">
+
+            <SidebarLink Href="@Routes.Connection.Status" Icon="globe2" Title="View Connection Status">Status</SidebarLink>
+
+            <SidebarLink Href="@Routes.Connection.Guilds" Icon="people-fill" Title="View Connected Guilds">Guilds</SidebarLink>
+
+        </Sidebar>
+
+    </Aside>
+
+    <Main>
+
+        @Body
+
+    </Main>
+
+</SidebarPane>

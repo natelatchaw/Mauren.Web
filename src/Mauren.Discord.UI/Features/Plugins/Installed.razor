@@ -1,0 +1,104 @@
+@using Mauren.Discord.Application.Abstractions.Messaging
+@using Mauren.Discord.Application.Abstractions.Validation
+@using Mauren.Discord.Application.Features.Plugins
+@using Mauren.Discord.Core
+@using Mauren.Discord.UI.Features.Plugins.Components
+@attribute [Route(Routes.Plugins.Installed)]
+@inject IDispatcher Dispatcher
+
+<PageTitle>Installed Plugins</PageTitle>
+
+<div class="vstack gap-2">
+
+    <TitleCard Title="Installed Plugins" Subtitle="View and manage loaded plugins" />
+
+    @if (String.IsNullOrWhiteSpace(_successMessage) is false)
+    {
+        <Alert Variant="success" IsDismissible="true">@_successMessage</Alert>
+    }
+
+    @if (String.IsNullOrWhiteSpace(_errorMessage) is false)
+{
+    <Alert Variant="danger" IsDismissible="true">@_errorMessage</Alert>
+}
+
+<PageCard Title="Currently Installed Plugins">
+
+    @if (_plugins.Count == 0)
+    {
+        <p class="text-muted mb-0">No plugins are currently installed.</p>
+    }
+    else
+    {
+        <div class="d-flex align-content-start flex-wrap gap-2">
+
+            @foreach (PluginMetadataViewModel plugin in _plugins)
+            {
+                <PluginTile @key="plugin.Id" Plugin="plugin" OnRemove="RemovePluginAsync" />
+            }
+
+        </div>
+    }
+
+</PageCard>
+
+</div>
+
+@code {
+    private List<PluginMetadataViewModel> _plugins = [];
+    private String? _successMessage;
+    private String? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPluginsAsync();
+    }
+
+    private async Task LoadPluginsAsync()
+    {
+        _errorMessage = null;
+        _plugins.Clear();
+
+        Result<IEnumerable<PluginMetadata>> result = await Dispatcher.DispatchAsync<GetPluginsQuery, IEnumerable<PluginMetadata>>(new GetPluginsQuery());
+
+        if (result.Error is String error)
+        {
+            _errorMessage = error;
+            return;
+        }
+
+        result.TryGetValue(out IEnumerable<PluginMetadata>? plugins);
+        foreach (PluginMetadata plugin in plugins ?? [])
+        {
+            _plugins.Add(await plugin.AsViewModel());
+        }
+    }
+
+    private async Task RemovePluginAsync(String pluginId)
+    {
+        _successMessage = null;
+        _errorMessage = null;
+
+        try
+        {
+            Result result = await Dispatcher.DispatchAsync<RemovePluginCommand>(new RemovePluginCommand(pluginId));
+
+            if (result.Error is String error)
+            {
+                _errorMessage = error;
+                return;
+            }
+
+            await LoadPluginsAsync();
+            _successMessage = "Plugin removed successfully.";
+        }
+        catch (ValidationException exception)
+        {
+            _errorMessage = String.Join(" ", exception.Errors.Select((ValidationError error) => error.ErrorMessage));
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = exception.Message;
+        }
+    }
+}

@@ -1,0 +1,16 @@
+﻿@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.Extensions.DependencyInjection
+
+<Router AppAssembly="typeof(Program).Assembly" AdditionalAssemblies="[UIServiceExtensions.ComponentAssembly]">
+
+    <Found Context="routeData">
+
+        <MainLayout>
+
+            <RouteView RouteData="routeData" />
+
+        </MainLayout>
+
+    </Found>
+
+</Router>

@@ -1,0 +1,26 @@
+﻿<div class="d-flex flex-column flex-lg-row flex-fill bg-body-tertiary">
+    
+    <aside class="bg-body p-2 p-lg-3" style="min-width: 15rem">
+        
+        @Aside
+
+    </aside>
+
+    <div class="border-end d-none d-lg-block"></div>
+
+    <main class="flex-grow-1 p-3 overflow-auto">
+
+        @Main
+
+    </main>
+
+</div>
+
+@code {
+    [Parameter]
+    [EditorRequired]
+    public required RenderFragment Aside { get; set; }
+
+    [Parameter]
+    public RenderFragment? Main { get; set; }
+}

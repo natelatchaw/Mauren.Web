@@ -1,0 +1,58 @@
+<div style="width: 15rem;">
+
+    <div class="card h-100">
+
+        @if (String.IsNullOrWhiteSpace(Cover) is false)
+        {
+            <img class="card-img-top" src="@Cover" alt="@Title" style="aspect-ratio: 4/3; object-fit: cover;" draggable="false" />
+        }
+        else if (String.IsNullOrWhiteSpace(FallbackIcon) is false)
+        {
+            <div class="card-img-top bg-body-secondary d-flex align-items-center justify-content-center text-muted" style="aspect-ratio: 4/3;">
+            
+                <i class="bi bi-@FallbackIcon fs-1" aria-hidden="true"></i>
+                
+            </div>
+        }
+
+        <div class="card-body">
+
+            <div class="hstack gap-2 justify-content-between">
+
+                <p class="card-title text-truncate fs-5 m-0" title="@Title">@Title</p>
+
+                @Badge
+
+            </div>
+
+        </div>
+
+        @if (Footer is not null)
+        {
+            <div class="card-footer">
+
+                @Footer
+
+            </div>
+        }
+
+    </div>
+
+</div>
+
+@code {
+    [Parameter]
+    public String? Title { get; set; }
+
+    [Parameter]
+    public String? Cover { get; set; }
+
+    [Parameter]
+    public String? FallbackIcon { get; set; }
+
+    [Parameter]
+    public RenderFragment? Badge { get; set; }
+
+    [Parameter]
+    public RenderFragment? Footer { get; set; }
+}

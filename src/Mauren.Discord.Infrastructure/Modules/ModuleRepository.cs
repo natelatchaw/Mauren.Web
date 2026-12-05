@@ -11,11 +11,11 @@ using System.Threading.Tasks;
 namespace Mauren.Discord.Infrastructure.Modules
 {
     /// <inheritdoc/>
-    internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IDisposable, IModuleRegistry
+    internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPluginLifecycleHandler<TContract>, IModuleRegistry, IDisposable
     {
         private readonly ILogger<ModuleRepository<TContract>> _logger;
-        private readonly IPluginLoader<TContract> _pluginLoader;
         private readonly InteractionService _interactionService;
+        private readonly IDisposable _subscription;
 
         private readonly ConcurrentDictionary<String, IList<ModuleInfo>> _registry;
         private readonly ConcurrentDictionary<ModuleInfo, IServiceProvider> _providers;
@@ -24,39 +24,32 @@ namespace Mauren.Discord.Infrastructure.Modules
             InteractionService interactionService)
         {
             _logger = logger;
-            _pluginLoader = pluginLoader;
             _interactionService = interactionService;
 
             _registry = new();
             _providers = new();
 
-            _pluginLoader.PluginLoaded += OnPluginLoaded;
-            _pluginLoader.PluginUnloaded += OnPluginUnloaded;
+            _subscription = pluginLoader.Subscribe(this);
         }
 
         /// <inheritdoc/>
         void IDisposable.Dispose()
         {
-            _pluginLoader.PluginLoaded -= OnPluginLoaded;
-            _pluginLoader.PluginUnloaded -= OnPluginUnloaded;
+            _subscription.Dispose();
         }
 
-        /// <summary>
-        /// Handles the event triggered when a plugin is successfully loaded by the ALC.
-        /// </summary>
-        private void OnPluginLoaded(Object? sender, IPluginContext<TContract> e)
+        /// <inheritdoc/>
+        async ValueTask IPluginLifecycleHandler<TContract>.OnLoadedAsync(IPluginContext<TContract> pluginContext, CancellationToken cancellationToken)
         {
             IModuleRepository<TContract> moduleRepository = this;
-            _ = Task.Run(async () => await moduleRepository.LoadModulesAsync(e).ConfigureAwait(false));
+            await moduleRepository.LoadModulesAsync(pluginContext, cancellationToken).ConfigureAwait(false);
         }
 
-        /// <summary>
-        /// Handles the event triggered when a plugin is successfully unloaded from the ALC.
-        /// </summary>
-        private void OnPluginUnloaded(Object? sender, IPluginContext<TContract> e)
+        /// <inheritdoc/>
+        async ValueTask IPluginLifecycleHandler<TContract>.OnUnloadingAsync(IPluginContext<TContract> pluginContext, CancellationToken cancellationToken)
         {
             IModuleRepository<TContract> moduleRepository = this;
-            _ = Task.Run(async () => await moduleRepository.UnloadModulesAsync(e).ConfigureAwait(false));
+            await moduleRepository.UnloadModulesAsync(pluginContext, cancellationToken).ConfigureAwait(false);
         }
 
         /// <inheritdoc/>

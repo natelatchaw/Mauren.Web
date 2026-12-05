@@ -1,0 +1,25 @@
+@using Mauren.Discord.UI.Features.Shared.Components
+@inherits LayoutComponentBase
+@layout Mauren.Discord.UI.Features.Shared.ModuleLayout
+
+<SidebarPane>
+    
+    <Aside>
+        
+        <Sidebar Title="Configuration" Icon="gear-wide-connected">
+            
+            <SidebarLink Href="@Routes.Configuration.Status" Icon="cpu" Title="Status Overview">Status</SidebarLink>
+
+            <SidebarLink Href="@Routes.Configuration.Token" Icon="key" Title="Change Bot Token">Token</SidebarLink>
+            
+        </Sidebar>
+        
+    </Aside>
+
+    <Main>
+
+        @Body
+
+    </Main>
+
+</SidebarPane>

@@ -1,0 +1,137 @@
+@using Mauren.Discord.Application.Abstractions.Messaging
+@using Mauren.Discord.Application.Abstractions.Validation
+@using Mauren.Discord.Application.Features.Configuration
+@attribute [Route(Routes.Configuration.Token)]
+@inject IDispatcher Dispatcher
+
+<PageTitle>Token</PageTitle>
+
+<div class="vstack gap-2">
+
+    @if (String.IsNullOrWhiteSpace(_successMessage) is false)
+    {
+        <Alert Variant="success" IsDismissible="true">@_successMessage</Alert>
+    }
+
+    <TitleCard Title="Token" Subtitle="Change Bot Token" />
+
+    <EditForm EditContext="_editContext" FormName="update-token" OnSubmit="OnSubmitAsync" Enhance>
+
+        <PageCard Title="Token">
+
+            <ChildContent>
+
+                <fieldset class="vstack gap-2">
+
+                    <div class="input-group">
+
+                        <div class="form-floating">
+
+                            <input id="current-token" class="form-control" type="password" value="@_currentToken" placeholder=" " readonly />
+
+                            <label for="current-token">Current Token</label>
+
+                        </div>
+
+                        <span class="input-group-text d-none d-md-flex" title="Last Updated">
+
+                            @(_lastUpdated?.ToLocalTime().ToString() ?? "Never Updated")
+
+                        </span>
+
+                    </div>
+
+                    <div class="">
+
+                        <div class="form-floating">
+
+                            <InputText id="new-token" class="form-control" type="password" placeholder=" " @bind-Value="Input!.NewToken" />
+
+                            <label for="new-token">New Token</label>
+
+                        </div>
+
+                        <ValidationMessage For="() => Input!.NewToken" class="text-danger" />
+
+                    </div>
+
+                </fieldset>
+
+            </ChildContent>
+
+            <Footer>
+
+                <button class="btn btn-primary" type="submit">Save</button>
+
+            </Footer>
+
+        </PageCard>
+
+    </EditForm>
+
+</div>
+
+@code {
+    private EditContext _editContext = default!;
+    private ValidationMessageStore _messageStore = default!;
+
+    private String? _currentToken;
+    private DateTimeOffset? _lastUpdated;
+    private String? _successMessage;
+
+    [SupplyParameterFromForm(FormName = "update-token")]
+    private InputModel? Input { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        _editContext = new EditContext(Input);
+        _messageStore = new ValidationMessageStore(_editContext);
+
+        await LoadTokenAsync();
+    }
+
+    private async Task OnSubmitAsync()
+    {
+        _messageStore.Clear();
+        _successMessage = null;
+
+        try
+        {
+            UpdateTokenCommand command = new(Input!.NewToken ?? String.Empty);
+            await Dispatcher.DispatchAsync(command);
+
+            Input.NewToken = null;
+            _successMessage = "Token updated successfully.";
+            await LoadTokenAsync();
+        }
+        catch (ValidationException exception)
+        {
+            foreach (ValidationError error in exception.Errors)
+            {
+                _messageStore.Add(_editContext.Field(error.PropertyName), error.ErrorMessage);
+            }
+
+            _editContext.NotifyValidationStateChanged();
+        }
+    }
+
+    private async Task LoadTokenAsync()
+    {
+        Result<TokenInformation?> result = await Dispatcher.DispatchAsync<GetTokenQuery, TokenInformation?>(new GetTokenQuery());
+
+        result.TryGetValue(out TokenInformation? tokenInformation);
+
+        _currentToken = tokenInformation?.Value switch
+        {
+            String value => new String('*', value.Length),
+            _ => null,
+        };
+        _lastUpdated = tokenInformation?.LastUpdated;
+    }
+
+    private sealed class InputModel
+    {
+        public String? NewToken { get; set; }
+    }
+}

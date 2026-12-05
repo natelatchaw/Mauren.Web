@@ -5,10 +5,7 @@ namespace Mauren.Web
 {
     public class Routing
     {
-        [ConfigurationKeyName("Controller")]
-        public String? Controller { get; set; }
-
-        [ConfigurationKeyName("Action")]
-        public String? Action { get; set; }
+        [ConfigurationKeyName("DefaultPath")]
+        public String? DefaultPath { get; set; }
     }
 }

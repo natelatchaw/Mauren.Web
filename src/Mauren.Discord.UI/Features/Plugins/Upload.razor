@@ -1,0 +1,97 @@
+@using Mauren.Discord.Application.Abstractions.Messaging
+@using Mauren.Discord.Application.Abstractions.Validation
+@using Mauren.Discord.Application.Features.Plugins
+@using Microsoft.AspNetCore.Http
+@attribute [Route(Routes.Plugins.Upload)]
+@inject IDispatcher Dispatcher
+
+<PageTitle>Upload Plugins</PageTitle>
+
+<div class="vstack gap-2">
+    
+    <TitleCard Title="Upload Plugins" Subtitle="Upload a Plugin Archive (.zip) to be loaded by the system" />
+
+    @if (String.IsNullOrWhiteSpace(_successMessage) is false)
+    {
+        <Alert Variant="success" IsDismissible="true">
+            @_successMessage <a class="alert-link" href="@Routes.Plugins.Installed">View installed plugins</a>.
+        </Alert>
+    }
+
+    @if (String.IsNullOrWhiteSpace(_errorMessage) is false)
+    {
+        <Alert Variant="danger" IsDismissible="true">@_errorMessage</Alert>
+    }
+
+    <PageCard Title="Plugin Archive">
+
+        <form method="post" enctype="multipart/form-data" @formname="upload-plugin" @onsubmit="OnSubmitAsync" data-enhance>
+
+            <AntiforgeryToken />
+
+            <div class="input-group">
+
+                <input class="form-control" type="file" name="File" accept=".zip,application/zip" />
+
+                <button class="btn btn-primary" type="submit">Upload</button>
+
+            </div>
+
+            @if (String.IsNullOrWhiteSpace(_fileValidationError) is false)
+            {
+                <span class="text-danger">@_fileValidationError</span>
+            }
+
+        </form>
+
+    </PageCard>
+
+</div>
+
+@code {
+    private String? _successMessage;
+    private String? _errorMessage;
+    private String? _fileValidationError;
+
+    [SupplyParameterFromForm(FormName = "upload-plugin")]
+    private IFormFile? File { get; set; }
+
+    private async Task OnSubmitAsync()
+    {
+        _successMessage = null;
+        _errorMessage = null;
+        _fileValidationError = null;
+
+        if (File is null || File.Length == 0)
+        {
+            _fileValidationError = "Please select a valid plugin archive (.zip).";
+            return;
+        }
+
+        try
+        {
+            using MemoryStream stream = new();
+            await File.CopyToAsync(stream);
+            stream.Seek(0, SeekOrigin.Begin);
+
+            UploadPluginCommand command = new(File.FileName, File.ContentType, stream);
+            Result result = await Dispatcher.DispatchAsync(command);
+
+            if (result.Error is String error)
+            {
+                _errorMessage = error;
+                return;
+            }
+
+            _successMessage = $"Uploaded '{File.FileName}' successfully.";
+        }
+        catch (ValidationException exception)
+        {
+            _errorMessage = String.Join(" ", exception.Errors.Select((ValidationError error) => error.ErrorMessage));
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = exception.Message;
+        }
+    }
+}

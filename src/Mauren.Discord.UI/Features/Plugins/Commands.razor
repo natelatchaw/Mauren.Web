@@ -1,0 +1,152 @@
+@using Mauren.Discord.Application.Abstractions.Messaging
+@using Mauren.Discord.Application.Features.Plugins
+@using global::Discord
+@attribute [Route(Routes.Plugins.Commands)]
+@inject IDispatcher Dispatcher
+
+<PageTitle>Commands</PageTitle>
+
+<div class="vstack gap-2">
+
+    <TitleCard Title="Commands" Subtitle="View commands loaded from plugin modules" />
+
+    @if (String.IsNullOrWhiteSpace(_successMessage) is false)
+    {
+        <Alert Variant="success" IsDismissible="true">@_successMessage</Alert>
+    }
+
+    @if (String.IsNullOrWhiteSpace(_errorMessage) is false)
+    {
+        <Alert Variant="danger" IsDismissible="true">@_errorMessage</Alert>
+    }
+
+    <PageCard Title="Loaded Commands">
+
+        <Actions>
+
+            <form class="m-0" method="post" @formname="sync-commands" @onsubmit="SyncCommandsAsync" data-enhance>
+
+                <AntiforgeryToken />
+
+                <div class="input-group input-group-sm">
+
+                    <span class="input-group-text">Guild</span>
+
+                    <select name="GuildId" class="form-select form-select-sm w-auto">
+
+                        <option value="">Global Sync</option>
+
+                        @foreach (GuildMetadataViewModel guild in _guilds)
+                        {
+                            <option value="@guild.Id" selected="@(GuildId == guild.Id)">@guild.Name</option>
+                        }
+
+                    </select>
+
+                    <button class="btn btn-outline-primary btn-sm" type="submit" title="Sync slash commands to Discord">Sync</button>
+
+                </div>
+
+            </form>
+
+        </Actions>
+
+        <ChildContent>
+
+            <table class="table table-hover mb-0">
+
+                <thead>
+
+                    <tr>
+
+                        <th scope="col">Name</th>
+
+                        <th scope="col">Module</th>
+
+                        <th scope="col">Version</th>
+
+                        <th scope="col">Actions</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    <tr>
+
+                        <td colspan="4" class="text-muted">Command listing is not wired up yet.</td>
+
+                    </tr>
+
+                </tbody>
+
+            </table>
+
+        </ChildContent>
+
+    </PageCard>
+
+</div>
+
+@code {
+    private List<GuildMetadataViewModel> _guilds = [];
+    private String? _successMessage;
+    private String? _errorMessage;
+
+    [SupplyParameterFromForm(FormName = "sync-commands")]
+    private UInt64? GuildId { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadGuildsAsync();
+    }
+
+    private async Task LoadGuildsAsync()
+    {
+        _guilds.Clear();
+
+        Result<IEnumerable<IGuild>> result = await Dispatcher
+            .DispatchAsync<GetGuildsQuery, IEnumerable<IGuild>>(new GetGuildsQuery());
+
+        if (result.Error is String error)
+        {
+            _errorMessage = error;
+            return;
+        }
+
+        result.TryGetValue(out IEnumerable<IGuild>? guilds);
+        foreach (IGuild guild in guilds ?? [])
+        {
+            _guilds.Add(await guild.AsViewModel());
+        }
+    }
+
+    private async Task SyncCommandsAsync()
+    {
+        _successMessage = null;
+        _errorMessage = null;
+
+        try
+        {
+            SyncPluginsCommand command = new(GuildId);
+            Result result = await Dispatcher.DispatchAsync(command);
+
+            if (result.Error is String error)
+            {
+                _errorMessage = error;
+                return;
+            }
+
+            _successMessage = GuildId.HasValue switch
+            {
+                true => $"Successfully synchronized commands to guild {GuildId.Value}.",
+                false => "Successfully synchronized commands globally.",
+            };
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = $"Sync failed: {exception.Message}";
+        }
+    }
+}

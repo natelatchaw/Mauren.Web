@@ -1,0 +1,75 @@
+@using Mauren.Discord.Application.Abstractions.Messaging
+@using Mauren.Discord.Application.Features.Connection
+@using Mauren.Discord.UI.Features.Connection.Components
+@using global::Discord
+@attribute [Route(Routes.Connection.Guilds)]
+@inject IDispatcher Dispatcher
+
+<PageTitle>Guilds</PageTitle>
+
+<div class="vstack gap-2">
+
+    <TitleCard Title="Guilds" Subtitle="Manage Connected Guilds" />
+
+    @if (String.IsNullOrWhiteSpace(_errorMessage) is false)
+    {
+        <Alert Variant="danger" IsDismissible="true">@_errorMessage</Alert>
+    }
+
+    <PageCard Title="Current Guild Membership">
+
+        <div class="d-flex align-content-start flex-wrap gap-2">
+
+            @foreach (GuildMetadataViewModel guild in _guilds)
+            {
+                <GuildTile @key="guild.Id" Guild="guild" OnLeave="LeaveGuildAsync" />
+            }
+
+        </div>
+
+    </PageCard>
+
+</div>
+
+@code {
+    private List<GuildMetadataViewModel> _guilds = [];
+    private String? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadGuildsAsync();
+    }
+
+    private async Task LoadGuildsAsync()
+    {
+        _errorMessage = null;
+        _guilds.Clear();
+
+        Result<IEnumerable<IGuild>> result = await Dispatcher.DispatchAsync<GetGuildsQuery, IEnumerable<IGuild>>(new GetGuildsQuery());
+
+        if (result.Error is String error)
+        {
+            _errorMessage = error;
+            return;
+        }
+
+        result.TryGetValue(out IEnumerable<IGuild>? guilds);
+        foreach (IGuild guild in guilds ?? [])
+        {
+            _guilds.Add(await guild.AsViewModel());
+        }
+    }
+
+    private async Task LeaveGuildAsync(UInt64 guildId)
+    {
+        Result result = await Dispatcher.DispatchAsync<LeaveGuildCommand>(new LeaveGuildCommand(guildId));
+
+        if (result.Error is String error)
+        {
+            _errorMessage = error;
+            return;
+        }
+
+        await LoadGuildsAsync();
+    }
+}

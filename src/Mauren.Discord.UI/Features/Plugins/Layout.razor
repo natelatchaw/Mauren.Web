@@ -1,0 +1,29 @@
+@using Mauren.Discord.UI.Features.Shared.Components
+@inherits LayoutComponentBase
+@layout Mauren.Discord.UI.Features.Shared.ModuleLayout
+
+<SidebarPane>
+
+    <Aside>
+
+        <Sidebar Title="Plugins" Icon="puzzle-fill">
+
+            <SidebarLink Href="@Routes.Plugins.Installed" Icon="hdd" Title="Manage Installed Plugins">Installed Plugins</SidebarLink>
+
+            <SidebarLink Href="@Routes.Plugins.Upload" Icon="upload" Title="Upload New Plugins">Upload Plugins</SidebarLink>
+
+            <SidebarLink Href="@Routes.Plugins.Commands" Icon="slash-square" Title="Manage Plugin Commands">View Commands</SidebarLink>
+
+            <SidebarLink Href="@Routes.Plugins.Location" Icon="folder" Title="Modify Plugin Directory">Plugin Directory</SidebarLink>
+
+        </Sidebar>
+
+    </Aside>
+
+    <Main>
+
+        @Body
+
+    </Main>
+
+</SidebarPane>

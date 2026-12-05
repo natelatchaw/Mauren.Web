@@ -1,0 +1,50 @@
+@using Microsoft.AspNetCore.Components
+@using Mauren.Discord.UI.Features.Shared
+
+<div class="d-flex flex-column min-vh-100">
+
+    <nav class="navbar navbar-expand-lg bg-body-tertiary border-bottom">
+
+        <div class="container-fluid">
+
+            <a class="navbar-brand d-inline-flex align-items-center gap-2" href="/">
+
+                <img src="_content/Mauren.Discord.UI/img/Discord-Symbol-Blurple.svg" height="28" alt="Bot" />
+
+                <span>Bot</span>
+
+            </a>
+
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
+
+                <span class="navbar-toggler-icon"></span>
+
+            </button>
+
+            <div class="collapse navbar-collapse" id="mainNav">
+
+                <ul class="navbar-nav me-auto">
+
+                    <DiscordNavMenu />
+
+                </ul>
+
+            </div>
+
+        </div>
+
+    </nav>
+
+    <div class="d-flex flex-fill">
+
+        @ChildContent
+
+    </div>
+
+</div>
+
+@code {
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}
+

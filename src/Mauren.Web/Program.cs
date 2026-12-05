@@ -1,12 +1,16 @@
 using Discord.Interactions;
 using Mauren.Extensions.Plugins.Configuration;
+using Mauren.Web.Components;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using System;
 using System.IO;
 using System.Threading.Tasks;
@@ -58,12 +62,17 @@ namespace Mauren.Web
             // Add appsettings in Content folder
             configuration.AddJsonFile("Content/appsettings.json", optional: true, reloadOnChange: true);
 
+            // Add Razor Components services
+            services.AddRazorComponents();
+
+            services.AddOpenIdConnectAuthentication(configuration);
+            services.AddOpenIdConnectAuthorization(configuration);
+            services.AddOpenIdConnectEnvironmentShim();
+
             // Add Discord application services
             services.AddDiscordApplicationServices();
             // Add Discord infrastructure services
             services.AddDiscordInfrastructureServices(configuration);
-            // Add Discord UI services
-            services.AddDiscordUIServices();
 
             // Add routing configuration
             services.Configure<Routing>(configuration.GetSection(nameof(Routing)));
@@ -73,6 +82,8 @@ namespace Mauren.Web
             {
                 options.HostServiceDescriptors = services;
             });
+            // Add Plugin endpoints
+            services.AddPluginEndpoints<IInteractionModuleBase>();
             // Add Plugin hosted service manager
             services.AddHostedServiceManager<IInteractionModuleBase>();
         }
@@ -111,8 +122,30 @@ namespace Mauren.Web
             // Use Routing
             application.UseRouting();
 
+            // Use Authentication
+            application.UseAuthentication();
+
             // Use Authorization
             application.UseAuthorization();
+
+            // Set file upload limit for plugin upload UI
+            application.Use((HttpContext httpContext, RequestDelegate next) =>
+            {
+                // If the method/path match the expected values
+                if (HttpMethods.IsPost(httpContext.Request.Method) && httpContext.Request.Path.Equals(Mauren.Discord.UI.Routes.Plugins.Upload, StringComparison.OrdinalIgnoreCase))
+                {
+                    IHttpMaxRequestBodySizeFeature? sizeFeature = httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+                    if (sizeFeature is { IsReadOnly: false })
+                    {
+                        // Set max request body size to 100MB
+                        sizeFeature.MaxRequestBodySize = 100 * 1024 * 1024;
+                    }
+                }
+                return next(httpContext);
+            });
+
+            // Use Antiforgery
+            application.UseAntiforgery();
 
             // Map Razor Pages
             application.UseEndpoints((IEndpointRouteBuilder builder) =>
@@ -120,8 +153,16 @@ namespace Mauren.Web
                 // Map static assets
                 builder.MapStaticAssets();
                 
-                // Map controllers
-                builder.MapControllers();
+                // Redirect root to configured default path
+                builder.MapGet("/", (IOptionsMonitor<Routing> routing) =>
+                    Results.Redirect(routing.CurrentValue.DefaultPath ?? "/"));
+
+                // Map Plugin endpoints
+                builder.MapPluginEndpoints<IInteractionModuleBase>();
+
+                // Map Razor Components
+                builder.MapRazorComponents<App>()
+                    .AddDiscordUIComponents();
             });
         }
     }

@@ -1,0 +1,34 @@
+﻿<div class="d-none d-lg-flex align-items-center gap-2 mb-2 px-2">
+
+    @if (String.IsNullOrWhiteSpace(Icon) is false)
+    {
+        <i class="bi bi-@Icon fs-5" aria-hidden="true"></i>
+    }
+
+    @if (String.IsNullOrWhiteSpace(Title) is false)
+    {
+        <span class="fs-5 fw-semibold">@Title</span>
+    }
+    else
+    {
+        <span class="fs-5 text-muted">No Title Provided</span>
+    }
+
+</div>
+
+<ul class="nav nav-pills flex-row flex-lg-column gap-1">
+
+    @ChildContent
+
+</ul>
+
+@code {
+    [Parameter]
+    public String? Title { get; set; }
+
+    [Parameter]
+    public String? Icon { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

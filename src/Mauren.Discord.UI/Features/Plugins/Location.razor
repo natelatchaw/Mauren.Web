@@ -1,0 +1,143 @@
+@using Mauren.Discord.Application.Abstractions.Messaging
+@using Mauren.Discord.Application.Abstractions.Validation
+@using Mauren.Discord.Application.Features.Plugins
+@attribute [Route(Routes.Plugins.Location)]
+@inject IDispatcher Dispatcher
+
+<PageTitle>Plugin Directory</PageTitle>
+
+<div class="vstack gap-2">
+
+    <TitleCard Title="Plugin Directory" Subtitle="Set the location of the Plugin directory" />
+    
+    @if (String.IsNullOrWhiteSpace(_successMessage) is false)
+    {
+        <Alert Variant="success" IsDismissible="true">@_successMessage</Alert>
+    }
+
+    @if (String.IsNullOrWhiteSpace(_errorMessage) is false)
+    {
+        <Alert Variant="danger" IsDismissible="true">@_errorMessage</Alert>
+    }
+
+    <EditForm EditContext="_editContext" FormName="update-location" OnSubmit="OnSubmitAsync" Enhance>
+
+        <PageCard Title="Plugin Directory">
+
+            <ChildContent>
+
+                <fieldset class="vstack gap-2">
+
+                    <div class="form-floating">
+
+                        <input id="current-path" class="form-control" type="text" value="@_currentPath" placeholder=" " readonly />
+
+                        <label for="current-path">Current Path</label>
+
+                    </div>
+
+                    <div>
+
+                        <div class="form-floating">
+
+                            <InputText id="new-location" class="form-control" placeholder=" " @bind-Value="Input!.NewLocation" />
+
+                            <label for="new-location">New Path</label>
+
+                        </div>
+
+                        <ValidationMessage For="() => Input!.NewLocation" class="text-danger" />
+
+                    </div>
+
+                </fieldset>
+
+            </ChildContent>
+            
+            <Footer>
+                
+                <button class="btn btn-primary" type="submit">Save</button>
+                
+            </Footer>
+
+        </PageCard>
+
+    </EditForm>
+
+</div>
+
+@code {
+    private EditContext _editContext = default!;
+    private ValidationMessageStore _messageStore = default!;
+
+    private String? _currentPath;
+    private String? _successMessage;
+    private String? _errorMessage;
+
+    [SupplyParameterFromForm(FormName = "update-location")]
+    private InputModel? Input { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        _editContext = new EditContext(Input);
+        _messageStore = new ValidationMessageStore(_editContext);
+
+        await LoadLocationAsync();
+    }
+
+    private async Task OnSubmitAsync()
+    {
+        _messageStore.Clear();
+        _successMessage = null;
+        _errorMessage = null;
+
+        try
+        {
+            UpdateLocationCommand command = new(Input!.NewLocation ?? String.Empty);
+            Result result = await Dispatcher.DispatchAsync(command);
+
+            if (result.Error is String error)
+            {
+                _errorMessage = error;
+                return;
+            }
+
+            Input.NewLocation = null;
+            await LoadLocationAsync();
+            _successMessage = "Location updated successfully.";
+        }
+        catch (ValidationException exception)
+        {
+            foreach (ValidationError error in exception.Errors)
+            {
+                _messageStore.Add(_editContext.Field(error.PropertyName), error.ErrorMessage);
+            }
+
+            _editContext.NotifyValidationStateChanged();
+        }
+        catch (Exception exception)
+        {
+            _errorMessage = exception.Message;
+        }
+    }
+
+    private async Task LoadLocationAsync()
+    {
+        Result<LocationInformation?> result = await Dispatcher.DispatchAsync<GetLocationQuery, LocationInformation?>(new GetLocationQuery());
+
+        if (result.Error is String error)
+        {
+            _errorMessage = error;
+            return;
+        }
+
+        result.TryGetValue(out LocationInformation? locationInformation);
+        _currentPath = locationInformation?.Value;
+    }
+
+    private sealed class InputModel
+    {
+        public String? NewLocation { get; set; }
+    }
+}

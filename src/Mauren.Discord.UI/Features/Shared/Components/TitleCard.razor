@@ -1,0 +1,21 @@
+<div class="p-3 bg-body border">
+
+    @if (string.IsNullOrWhiteSpace(Title) is false)
+    {
+        <h2 class="p-0 m-0 align-baseline">@Title</h2>
+    }
+
+    @if (String.IsNullOrWhiteSpace(Subtitle) is false)
+    {
+        <h5 class="p-0 m-0 align-baseline text-muted">@Subtitle</h5>
+    }
+
+</div>
+
+@code {
+    [Parameter]
+    public String? Title { get; set; }
+
+    [Parameter]
+    public String? Subtitle { get; set; }
+}

@@ -3,7 +3,7 @@
 # -----------------------------------------------------------------------------
 # Base Stage
 # -----------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
 WORKDIR /app
 EXPOSE 8080
 EXPOSE 8081
@@ -27,7 +27,7 @@ USER $APP_UID
 # -----------------------------------------------------------------------------
 # Build Stage
 # -----------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 
@@ -47,7 +47,12 @@ RUN --mount=type=secret,id=token,required=false \
     --store-password-in-clear-text
 
 COPY ["Mauren.Web.slnx", "."]
+COPY ["NuGet.Config", "."]
 COPY ["src/Mauren.Web/Mauren.Web.csproj", "src/Mauren.Web/"]
+COPY ["src/Mauren.Discord.Core/Mauren.Discord.Core.csproj", "src/Mauren.Discord.Core/"]
+COPY ["src/Mauren.Discord.Application/Mauren.Discord.Application.csproj", "src/Mauren.Discord.Application/"]
+COPY ["src/Mauren.Discord.Infrastructure/Mauren.Discord.Infrastructure.csproj", "src/Mauren.Discord.Infrastructure/"]
+COPY ["src/Mauren.Discord.UI/Mauren.Discord.UI.csproj", "src/Mauren.Discord.UI/"]
 RUN dotnet restore "./src/Mauren.Web/Mauren.Web.csproj"
 
 COPY ["src/", "src/"]

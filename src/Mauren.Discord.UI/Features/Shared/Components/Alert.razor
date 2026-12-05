@@ -1,0 +1,30 @@
+@if (ChildContent is not null)
+{
+    <div class="alert alert-@Variant @DismissibleClass" role="alert">
+
+        @ChildContent
+
+        @if (IsDismissible)
+        {
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        }
+
+    </div>
+}
+
+@code {
+    [Parameter]
+    public String Variant { get; set; } = "info";
+
+    [Parameter]
+    public Boolean IsDismissible { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private String DismissibleClass => IsDismissible switch
+    {
+        true => "alert-dismissible fade show",
+        false => String.Empty,
+    };
+}

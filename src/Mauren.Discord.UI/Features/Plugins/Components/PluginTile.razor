@@ -1,0 +1,47 @@
+@using Mauren.Discord.Application.Features.Plugins
+
+<TileCard Title="@Plugin.Name" Cover="@Plugin.Cover" FallbackIcon="puzzle-fill">
+
+    <Badge>
+
+        @if (Plugin.Version is Version version)
+        {
+            <span class="badge text-bg-primary d-inline-flex align-items-center" title="Plugin v@(version)">
+
+                <span>v@(version)</span>
+
+            </span>
+        }
+
+    </Badge>
+
+    <Footer>
+
+        <form method="post" @formname="@($"remove-plugin-{Plugin.Id}")" @onsubmit="OnRemoveAsync" data-enhance>
+
+            <AntiforgeryToken />
+
+            <button class="btn btn-sm btn-danger w-100" type="submit">Remove</button>
+
+        </form>
+
+    </Footer>
+
+</TileCard>
+
+@code {
+    [Parameter]
+    [EditorRequired]
+    public required PluginMetadataViewModel Plugin { get; set; }
+
+    [Parameter]
+    public Func<String, Task>? OnRemove { get; set; }
+
+    private async Task OnRemoveAsync()
+    {
+        if (OnRemove is not null)
+        {
+            await OnRemove.Invoke(Plugin.Id);
+        }
+    }
+}

@@ -1,8 +1,10 @@
 ﻿using Discord.Interactions;
+using Mauren.Discord.Application.Abstractions;
 using Mauren.Discord.Application.Features.Configuration;
 using Mauren.Discord.Infrastructure;
 using Mauren.Discord.Infrastructure.DependencyInjection;
 using Microsoft.Extensions.Configuration;
+using System;
 
 namespace Microsoft.Extensions.DependencyInjection
 {
@@ -56,6 +58,11 @@ namespace Microsoft.Extensions.DependencyInjection
             });
             // Add Logging Binder service
             services.AddHostedService<LoggingBinderService>();
+
+            // Add Connection Status Tracker service
+            services.AddSingleton<ConnectionStatusTracker>();
+            services.AddSingleton<IConnectionStatusProvider>((IServiceProvider serviceProvider) => serviceProvider.GetRequiredService<ConnectionStatusTracker>());
+            services.AddHostedService((IServiceProvider serviceProvider) => serviceProvider.GetRequiredService<ConnectionStatusTracker>());
 
             // Return the service collection
             return services;

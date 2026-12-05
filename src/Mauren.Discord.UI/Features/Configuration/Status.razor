@@ -1,0 +1,73 @@
+@using Mauren.Discord.Application.Abstractions.Messaging
+@using Mauren.Discord.Application.Features.Configuration
+@attribute [Route(Routes.Configuration.Status)]
+@inject IDispatcher Dispatcher
+
+<PageTitle>Status</PageTitle>
+
+<div class="vstack gap-2">
+
+    <TitleCard Title="Status" Subtitle="Manage Bot Configuration Status" />
+
+    <PageCard Title="Status">
+
+        <form method="post" @formname="bot-status" @onsubmit="OnSubmitAsync" data-enhance>
+
+            <AntiforgeryToken />
+
+            <div class="input-group">
+
+                <span class="input-group-text">@(_isRunning ? "Running" : "Stopped")</span>
+
+                <button class="btn btn-success" type="submit" name="Action" value="start" title="Start" disabled="@(_isRunning is true)">
+
+                    <i class="bi bi-play-fill" aria-hidden="true"></i>
+
+                </button>
+
+                <button class="btn btn-danger" type="submit" name="Action" value="stop" title="Stop" disabled="@(_isRunning is false)">
+
+                    <i class="bi bi-stop-fill" aria-hidden="true"></i>
+
+                </button>
+
+            </div>
+
+        </form>
+
+    </PageCard>
+
+</div>
+
+@code {
+    private Boolean _isRunning;
+
+    [SupplyParameterFromForm(FormName = "bot-status")]
+    private String? Action { get; set; }
+
+    protected override Task OnInitializedAsync() => LoadStatusAsync();
+
+    private async Task OnSubmitAsync()
+    {
+        SetBotWorkerStatusCommand? command = Action switch
+        {
+            "start" => SetBotWorkerStatusCommand.Resume,
+            "stop" => SetBotWorkerStatusCommand.Pause,
+            _ => null,
+        };
+
+        if (command is SetBotWorkerStatusCommand value)
+        {
+            await Dispatcher.DispatchAsync(value);
+        }
+
+        await LoadStatusAsync();
+    }
+
+    private async Task LoadStatusAsync()
+    {
+        Result<Boolean> result = await Dispatcher.DispatchAsync<GetBotWorkerStatusQuery, Boolean>(new GetBotWorkerStatusQuery());
+
+        result.TryGetValue(out _isRunning);
+    }
+}

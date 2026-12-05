@@ -1,0 +1,39 @@
+﻿<li class="nav-item dropdown">
+
+    <a class="nav-link dropdown-toggle d-inline-flex align-items-center gap-2" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+
+        @if (String.IsNullOrWhiteSpace(Icon) is false)
+        {
+            <i class="bi bi-@Icon" aria-hidden="true"></i>
+        }
+
+        @if (String.IsNullOrWhiteSpace(Title) is false)
+        {
+            <span class="">@Title</span>
+        }
+        else
+        {
+            <span class="">No Title Provided</span>
+        }
+
+    </a>
+
+    <ul class="dropdown-menu">
+
+        @ChildContent
+
+    </ul>
+
+</li>
+
+@code {
+    [Parameter]
+    [EditorRequired]
+    public required String Title { get; set; }
+
+    [Parameter]
+    public String? Icon { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}
