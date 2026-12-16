@@ -4,44 +4,43 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Mauren.Discord.Application.Features.Connection
+namespace Mauren.Discord.Application.Features.Connection;
+
+/// <inheritdoc/>
+public class LeaveGuildCommandHandler : ICommandHandler<LeaveGuildCommand, Result>
 {
-    /// <inheritdoc/>
-    public class LeaveGuildCommandHandler : ICommandHandler<LeaveGuildCommand, Result>
+    /// <summary>
+    /// The Discord client used to look up and leave guilds.
+    /// </summary>
+    private readonly IDiscordClient _client;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="LeaveGuildCommandHandler"/> class.
+    /// </summary>
+    /// <param name="client">The Discord client.</param>
+    public LeaveGuildCommandHandler(IDiscordClient client)
     {
-        /// <summary>
-        /// The Discord client used to look up and leave guilds.
-        /// </summary>
-        private readonly IDiscordClient _client;
+        _client = client;
+    }
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="LeaveGuildCommandHandler"/> class.
-        /// </summary>
-        /// <param name="client">The Discord client.</param>
-        public LeaveGuildCommandHandler(IDiscordClient client)
+    /// <inheritdoc/>
+    async ValueTask<Result> ICommandHandler<LeaveGuildCommand, Result>.HandleAsync(LeaveGuildCommand command, CancellationToken cancellationToken)
+    {
+        try
         {
-            _client = client;
+            RequestOptions requestOptions = new() { CancelToken = cancellationToken };
+            IGuild? guild = await _client.GetGuildAsync(command.GuildId, options: requestOptions);
+            if (guild is null)
+            {
+                return Result.Failure($"Guild '{command.GuildId} was not found.");
+            }
+            await guild.LeaveAsync(requestOptions);
+
+            return Result.Success();
         }
-
-        /// <inheritdoc/>
-        async ValueTask<Result> ICommandHandler<LeaveGuildCommand, Result>.HandleAsync(LeaveGuildCommand command, CancellationToken cancellationToken)
+        catch (Exception exception)
         {
-            try
-            {
-                RequestOptions requestOptions = new() { CancelToken = cancellationToken };
-                IGuild? guild = await _client.GetGuildAsync(command.GuildId, options: requestOptions);
-                if (guild is null)
-                {
-                    return Result.Failure($"Guild '{command.GuildId} was not found.");
-                }
-                await guild.LeaveAsync(requestOptions);
-
-                return Result.Success();
-            }
-            catch (Exception exception)
-            {
-                return Result.Failure(exception.Message);
-            }
+            return Result.Failure(exception.Message);
         }
     }
 }

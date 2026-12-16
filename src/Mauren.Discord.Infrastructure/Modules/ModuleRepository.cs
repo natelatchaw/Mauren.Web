@@ -1,24 +1,19 @@
 ﻿using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Discord;
 using Discord.Interactions;
-using Discord.WebSocket;
 using Mauren.Discord.Application.Abstractions.Modules;
-using Mauren.Discord.Core;
 using Mauren.Extensions.Plugins;
 using Microsoft.Extensions.Logging;
 
 namespace Mauren.Discord.Infrastructure.Modules;
 
 /// <summary>
-/// Coordinates Discord interaction module registration, lifecycle tracking, pre-flight validation, and command synchronization.
+/// Coordinates Discord interaction module registration, lifecycle tracking, and command synchronization.
 /// </summary>
 /// <typeparam name="TContract">The plugin contract type.</typeparam>
-internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPluginLifecycleHandler<TContract>, IModuleRegistry, IDisposable
+internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPluginLifecycleHandler<TContract>, IDisposable
 {
     /// <summary>
     /// Logger instance for module registration and command sync diagnostics.
@@ -31,9 +26,14 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
     private readonly InteractionService _interactionService;
 
     /// <summary>
-    /// Discord socket client used to verify login state prior to REST synchronization.
+    /// Registry tracking loaded Discord modules and their owning plugins.
     /// </summary>
-    private readonly DiscordSocketClient _discordClient;
+    private readonly IModuleRegistry _moduleRegistry;
+
+    /// <summary>
+    /// Validator responsible for pre-flight command validation prior to REST sync.
+    /// </summary>
+    private readonly IModuleValidator _moduleValidator;
 
     /// <summary>
     /// Subscription handle to plugin loader lifecycle notifications.
@@ -41,37 +41,24 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
     private readonly IDisposable _subscription;
 
     /// <summary>
-    /// Maps plugin identifiers to the list of interaction modules registered on their behalf.
-    /// </summary>
-    private readonly ConcurrentDictionary<String, IList<ModuleInfo>> _registry;
-
-    /// <summary>
-    /// Maps registered interaction modules to their owning plugin <see cref="IServiceProvider"/>.
-    /// </summary>
-    private readonly ConcurrentDictionary<ModuleInfo, IServiceProvider> _providers;
-
-    /// <summary>
-    /// Maps registered interaction modules to their declaring CLR <see cref="Type"/>.
-    /// </summary>
-    private readonly ConcurrentDictionary<ModuleInfo, Type> _moduleTypes;
-
-    /// <summary>
     /// Initializes a new instance of <see cref="ModuleRepository{TContract}"/> and subscribes to plugin lifecycle events.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="pluginLoader">The plugin loader to subscribe to.</param>
     /// <param name="interactionService">The Discord.Net interaction service.</param>
-    /// <param name="discordClient">The Discord socket client.</param>
-    public ModuleRepository(ILogger<ModuleRepository<TContract>> logger, IPluginLoader<TContract> pluginLoader, 
-        InteractionService interactionService, DiscordSocketClient discordClient)
+    /// <param name="moduleRegistry">The module registry.</param>
+    /// <param name="moduleValidator">The module command validator.</param>
+    public ModuleRepository(
+        ILogger<ModuleRepository<TContract>> logger,
+        IPluginLoader<TContract> pluginLoader,
+        InteractionService interactionService,
+        IModuleRegistry moduleRegistry,
+        IModuleValidator moduleValidator)
     {
         _logger = logger;
         _interactionService = interactionService;
-        _discordClient = discordClient;
-
-        _registry = new ConcurrentDictionary<String, IList<ModuleInfo>>();
-        _providers = new ConcurrentDictionary<ModuleInfo, IServiceProvider>();
-        _moduleTypes = new ConcurrentDictionary<ModuleInfo, Type>();
+        _moduleRegistry = moduleRegistry;
+        _moduleValidator = moduleValidator;
 
         _subscription = pluginLoader.Subscribe(this);
     }
@@ -111,10 +98,8 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
                 // Add the received module info to the list of loaded modules
                 loadedModules.Add(moduleInfo);
 
-                // Add the plugin context's service provider to the provider registry
-                _providers.TryAdd(moduleInfo, pluginContext.Provider);
-                // Add the plugin context's type to the module types registry
-                _moduleTypes.TryAdd(moduleInfo, type);
+                // Track the module's service provider and declaring type in the registry
+                _moduleRegistry.TrackModule(moduleInfo, pluginContext.Provider, type);
             }
             catch (Exception exception)
             {
@@ -124,7 +109,7 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
         }
 
         // Try to add the plugin context's loaded modules to the registry
-        if (!_registry.TryAdd(pluginContext.Id, loadedModules))
+        if (!_moduleRegistry.TryAddPlugin(pluginContext.Id, loadedModules))
         {
             if (_logger.IsEnabled(LogLevel.Error))
                 _logger.Log(LogLevel.Error, "Failed to register loaded modules from plugin '{pluginId}'", pluginContext.Id);
@@ -140,7 +125,7 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
     async Task IModuleRepository<TContract>.UnloadModulesAsync(IPluginContext<TContract> pluginContext, CancellationToken cancellationToken)
     {
         // Try to remove the plugin context's loaded modules from the registry
-        if (_registry.TryRemove(pluginContext.Id, out IList<ModuleInfo>? loadedModules) is false)
+        if (_moduleRegistry.TryRemovePlugin(pluginContext.Id, out IList<ModuleInfo>? loadedModules) is false)
         {
             if (_logger.IsEnabled(LogLevel.Error))
                 _logger.Log(LogLevel.Error, "Failed to unregister loaded modules from plugin '{pluginId}'", pluginContext.Id);
@@ -156,10 +141,8 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
 
             try
             {
-                // Remove the plugin context's service provider from the provider registry
-                _providers.TryRemove(loadedModule, out IServiceProvider? _);
-                // Remove the plugin context's type from the module types registry
-                _moduleTypes.TryRemove(loadedModule, out Type? _);
+                // Untrack the module's service provider and declaring type from the registry
+                _moduleRegistry.UntrackModule(loadedModule);
 
                 // Remove the module from the interaction service
                 await _interactionService.RemoveModuleAsync(loadedModule).ConfigureAwait(false);
@@ -180,9 +163,10 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
     {
         // Throw if cancellation is requested before we start
         cancellationToken.ThrowIfCancellationRequested();
-        
+
         // Validate tracked command state
-        await ValidateCommandsAsync(cancellationToken).ConfigureAwait(false);
+        await _moduleValidator.ValidateBeforeSyncAsync(cancellationToken)
+            .ConfigureAwait(false);
 
         // Try to sync commands stored in the interaction service
         try
@@ -217,248 +201,8 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
     }
 
     /// <inheritdoc/>
-    Task<IServiceProvider> IModuleRegistry.GetServiceProviderAsync(ModuleInfo moduleInfo, CancellationToken cancellationToken)
-    {
-        // Try to get the module info's service provided from the provider registry
-        if (_providers.TryGetValue(moduleInfo, out IServiceProvider? serviceProvider) is false)
-            throw new InvalidOperationException($"Could not determine {nameof(IServiceProvider)} for module {moduleInfo.Name}");
-
-        // Return the service provider
-        return Task.FromResult(serviceProvider);
-    }
-
-    /// <inheritdoc/>
-    Task<IReadOnlyList<LoadedCommandMetadata>> IModuleRepository<TContract>.GetLoadedCommandsAsync(
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        IReadOnlyList<LoadedCommandMetadata> commands = ProjectTopLevelCommands();
-        return Task.FromResult(commands);
-    }
-
-    /// <inheritdoc/>
-    Task<IReadOnlyList<CommandConflict>> IModuleRepository<TContract>.ValidateCommandsAsync(CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        IReadOnlyList<LoadedCommandMetadata> commands = ProjectTopLevelCommands();
-        IReadOnlyList<CommandConflict> conflicts = FindConflicts(commands);
-        return Task.FromResult(conflicts);
-    }
-
-    /// <inheritdoc/>
     void IDisposable.Dispose()
     {
         _subscription.Dispose();
     }
-
-    /// <summary>
-    /// Verifies client login state, logs untracked modules, and aborts if duplicate top-level commands exist.
-    /// </summary>
-    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>A completed <see cref="Task"/> if validation passes; otherwise, a faulted <see cref="Task"/>.</returns>
-    private Task ValidateCommandsAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            // Throw if cancellation is requested before we start
-            cancellationToken.ThrowIfCancellationRequested();
-
-            // If the client is not logged in or connected
-            if (_discordClient.LoginState != LoginState.LoggedIn ||
-                _discordClient.CurrentUser is null)
-            {
-                throw new InvalidOperationException(
-                    "Cannot synchronize commands because the Discord client is not logged in.");
-            }
-
-            // Get all top-level commands
-            IReadOnlyList<LoadedCommandMetadata> commands = ProjectTopLevelCommands();
-
-            IEnumerable<LoadedCommandMetadata> untrackedCommands = commands.Where(command => !command.IsTrackedByHost);
-            // Iterate over untracked commands
-            foreach (LoadedCommandMetadata untrackedCommand in untrackedCommands)
-            {
-                if (_logger.IsEnabled(LogLevel.Warning))
-                {
-                    _logger.Log(LogLevel.Warning,
-                        "Command '{CommandName}' ({CommandType}) in module '{ModuleName}' is not tracked.",
-                        untrackedCommand.Name, untrackedCommand.CommandType, untrackedCommand.ModuleName);
-                }
-            }
-
-            IReadOnlyList<CommandConflict> conflicts = FindConflicts(commands);
-            // Iterate over command conflicts
-            foreach (CommandConflict conflict in conflicts)
-            {
-                IEnumerable<String> summaries = conflict.Sources.Select(source =>
-                    $"{source.ModuleName} (Assembly={source.AssemblyName}, PluginId={source.PluginId ?? "Untracked"})");
-                String summary = String.Join(", ", summaries);
-
-                if (_logger.IsEnabled(LogLevel.Error))
-                {
-                    _logger.Log(LogLevel.Error,
-                        "Duplicate command conflict: {CommandType} '/{CommandName}' defined {Count} times across [{Sources}]",
-                        conflict.CommandType, conflict.CommandName, conflict.Sources.Count, summary);
-                }
-            }
-
-            if (conflicts.Count != 0)
-            {
-                IEnumerable<String> conflictingNames = conflicts
-                    .Select(conflict => $"{conflict.CommandType}:{conflict.CommandName}");
-
-                throw new InvalidOperationException(
-                    $"Command sync aborted due to duplicate top-level command(s): {String.Join(", ", conflictingNames)}");
-            }
-
-            return Task.CompletedTask;
-        }
-        catch (Exception exception)
-        {
-            return Task.FromException(exception);
-        }
-    }
-
-    /// <summary>
-    /// Projects all top-level Discord application commands from <see cref="InteractionService.Modules"/>.
-    /// </summary>
-    /// <returns>A read-only list of projected top-level command metadata.</returns>
-    private IReadOnlyList<LoadedCommandMetadata> ProjectTopLevelCommands()
-    {
-        // Build reverse lookup: ModuleInfo -> PluginId from _registry
-        Dictionary<ModuleInfo, String> lookup = new();
-        foreach (KeyValuePair<String, IList<ModuleInfo>> entry in _registry)
-        {
-            foreach (ModuleInfo module in entry.Value)
-            {
-                lookup[module] = entry.Key;
-            }
-        }
-
-        List<LoadedCommandMetadata> results = [];
-        foreach (ModuleInfo module in _interactionService.Modules)
-        {
-            // Skip submodules
-            if (module.IsSubModule)
-            {
-                continue;
-            }
-
-            // Determine if the module is tracked by the providers registry
-            Boolean isTracked = _providers.ContainsKey(module);
-            lookup.TryGetValue(module, out String? pluginId);
-            String assemblyName = _moduleTypes.TryGetValue(module, out Type? moduleType)
-                ? moduleType.Assembly.GetName().Name ?? "Unknown"
-                : "Untracked";
-
-            if (module.IsSlashGroup &&
-                !String.IsNullOrWhiteSpace(module.SlashGroupName))
-            {
-                LoadedCommandMetadata commandMetadata = new()
-                {
-                    Name = module.SlashGroupName,
-                    CommandType = CommandType.Slash,
-                    GroupName = module.Name,
-                    ModuleName =  module.Name,
-                    AssemblyName = assemblyName,
-                    PluginId = pluginId,
-                    IsTrackedByHost = isTracked,
-                };
-                results.Add(commandMetadata);
-            }
-
-            // Iterate over the module's slash commands
-            foreach (SlashCommandInfo slashCommandInfo in module.SlashCommands)
-            {
-                // If the module is configured to be a slash group
-                if (module.IsSlashGroup &&
-                    !slashCommandInfo.IgnoreGroupNames)
-                {
-                    continue;
-                }
-
-                LoadedCommandMetadata loadedCommandMetadata = new()
-                {
-                    Name = slashCommandInfo.Name,
-                    CommandType = CommandType.Slash,
-                    GroupName = null,
-                    ModuleName = module.Name,
-                    AssemblyName = assemblyName,
-                    PluginId = pluginId,
-                    IsTrackedByHost = isTracked,
-                };
-                results.Add(loadedCommandMetadata);
-            }
-                
-            // Iterate over the module's context commands
-            foreach (ContextCommandInfo contextCommandInfo in module.ContextCommands)
-            {
-                CommandType commandType = contextCommandInfo.CommandType switch
-                {
-                    ApplicationCommandType.User => CommandType.User,
-                    ApplicationCommandType.Message => CommandType.Message,
-                    ApplicationCommandType.Slash => CommandType.Slash,
-                        
-                    _ => throw new NotSupportedException($"{contextCommandInfo.CommandType} is not supported"),
-                };
-
-                LoadedCommandMetadata loadedCommandMetadata = new()
-                {
-                    Name = contextCommandInfo.Name,
-                    CommandType = commandType,
-                    GroupName = null,
-                    ModuleName = module.Name,
-                    AssemblyName = assemblyName,
-                    PluginId = pluginId,
-                    IsTrackedByHost = isTracked,
-                };
-                results.Add(loadedCommandMetadata);
-            }
-        }
-            
-        return results;
-    }
-
-    /// <summary>
-    /// Groups projected commands by type and case-insensitive name to identify duplicate top-level collisions.
-    /// </summary>
-    /// <param name="commands">The projected top-level commands to inspect.</param>
-    /// <returns>A read-only list of detected <see cref="CommandConflict"/> instances.</returns>
-    private static IReadOnlyList<CommandConflict> FindConflicts(IReadOnlyList<LoadedCommandMetadata> commands)
-    {
-        List<CommandConflict> conflicts = [];
-
-        // Group commands that have the same identifiers
-        IEnumerable<IGrouping<CommandIdentifier, LoadedCommandMetadata>> groups = commands
-            // Group commands by command name and command type
-            .GroupBy(command => new CommandIdentifier(command.CommandType, command.Name.ToUpperInvariant()))
-            // Filter to groups that have more than one entry (conflicting entries)
-            .Where(group => group.Count() > 1);
-
-        // Iterate over conflict groups
-        foreach (IGrouping<CommandIdentifier, LoadedCommandMetadata> group in groups)
-        {
-            // Create a snapshot of the conflicting command metadata items
-            List<LoadedCommandMetadata> sources = [.. group];
-
-            // Initialize a command conflict instance
-            CommandConflict conflict = new()
-            {
-                CommandName = group.Key.Name,
-                CommandType = group.Key.CommandType,
-                Sources = sources,
-            };
-            // Add the command conflict instance to the list of conflicts
-            conflicts.Add(conflict);
-        }
-
-        return conflicts;
-    }
-    
-    /// <summary>
-    /// Composite key used to detect case-insensitive command collisions per <see cref="CommandType"/>.
-    /// </summary>
-    /// <param name="CommandType">The Discord application command type.</param>
-    /// <param name="Name">The normalized uppercase command name.</param>
-    private sealed record CommandIdentifier(CommandType CommandType, String Name);
 }

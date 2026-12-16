@@ -52,6 +52,7 @@
 
   <ItemGroup>
     <Folder Include="Content\" />
+    <Folder Include="Content\Plugins\" />
   </ItemGroup>
 
 </Project>

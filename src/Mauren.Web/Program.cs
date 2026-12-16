@@ -17,196 +17,200 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Routes = Mauren.Discord.UI.Routes;
 
-namespace Mauren.Web
+namespace Mauren.Web;
+
+/// <summary>
+/// Application entry point.
+/// </summary>
+public class Program
 {
     /// <summary>
-    /// Application entry point.
+    /// Builds, configures, and runs the web application host.
     /// </summary>
-    public class Program
+    /// <param name="args">Command-line arguments passed to the application.</param>
+    /// <returns>A <see cref="Task"/> representing the lifetime of the running host.</returns>
+    public static async Task Main(String[] args)
     {
-        /// <summary>
-        /// Builds, configures, and runs the web application host.
-        /// </summary>
-        /// <param name="args">Command-line arguments passed to the application.</param>
-        /// <returns>A <see cref="Task"/> representing the lifetime of the running host.</returns>
-        public static async Task Main(String[] args)
-        {
-            // Create an application builder
-            WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+        // Create an application builder
+        WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
-            // Enable static web assets
-            builder.WebHost.UseStaticWebAssets();
+        // Enable static web assets
+        builder.WebHost.UseStaticWebAssets();
 
-            // Configure the application's services
-            builder.Services.ConfigureServices(builder.Configuration);
+        // Configure the application's services
+        builder.Services.ConfigureServices(builder.Configuration);
 
-            // Add the content directory
-            builder.Services.AddContentFileProvider(builder.Environment);
+        // Add the content directory
+        builder.Services.AddContentFileProvider(builder.Environment);
 
-            // Build the application host
-            await using WebApplication host = builder.Build();
+        // Build the application host
+        await using WebApplication host = builder.Build();
 
-            // Configure the application's request processing pipeline
-            host.Configure(builder.Environment);
+        // Configure the application's request processing pipeline
+        host.Configure(builder.Environment);
 
-            // Run the application host
-            await host.RunAsync();
-        }
+        // Run the application host
+        await host.RunAsync();
     }
+}
 
+/// <summary>
+/// Extension methods for configuring services and the request pipeline on the application host.
+/// </summary>
+public static class ProgramExtensions
+{
     /// <summary>
-    /// Extension methods for configuring services and the request pipeline on the application host.
+    /// Register application services in the provided <paramref name="services"/>.
     /// </summary>
-    public static class ProgramExtensions
+    /// 
+    /// <param name="services">
+    /// The <see cref="IServiceCollection"/> to register services in.
+    /// </param>
+    /// 
+    /// <param name="configuration">
+    /// The application's <see cref="IConfiguration"/> provider.
+    /// </param>
+    public static void ConfigureServices(this IServiceCollection services, IConfigurationManager configuration)
     {
-        /// <summary>
-        /// Register application services in the provided <paramref name="services"/>.
-        /// </summary>
-        /// 
-        /// <param name="services">
-        /// The <see cref="IServiceCollection"/> to register services in.
-        /// </param>
-        /// 
-        /// <param name="configuration">
-        /// The application's <see cref="IConfiguration"/> provider.
-        /// </param>
-        public static void ConfigureServices(this IServiceCollection services, IConfigurationManager configuration)
+        // Add appsettings in Content folder
+        configuration.AddJsonFile("Content/appsettings.json", optional: true, reloadOnChange: true);
+
+        // Add Razor Components services
+        services.AddRazorComponents();
+
+        services.AddOpenIdConnectAuthentication(configuration);
+        services.AddOpenIdConnectAuthorization(configuration);
+        services.AddOpenIdConnectEnvironmentShim();
+
+        // Add Discord application services
+        services.AddDiscordApplicationServices();
+        // Add Discord infrastructure services
+        services.AddDiscordInfrastructureServices(configuration);
+
+        // Add routing configuration
+        services.Configure<Routing>(configuration.GetSection(nameof(Routing)));
+
+        // Add Plugin loader
+        services.AddPluginLoader<IInteractionModuleBase>(configuration, options =>
         {
-            // Add appsettings in Content folder
-            configuration.AddJsonFile("Content/appsettings.json", optional: true, reloadOnChange: true);
-
-            // Add Razor Components services
-            services.AddRazorComponents();
-
-            services.AddOpenIdConnectAuthentication(configuration);
-            services.AddOpenIdConnectAuthorization(configuration);
-            services.AddOpenIdConnectEnvironmentShim();
-
-            // Add Discord application services
-            services.AddDiscordApplicationServices();
-            // Add Discord infrastructure services
-            services.AddDiscordInfrastructureServices(configuration);
-
-            // Add routing configuration
-            services.Configure<Routing>(configuration.GetSection(nameof(Routing)));
-
-            // Add Plugin loader
-            services.AddPluginLoader<IInteractionModuleBase>(configuration, options =>
-            {
-                options
-                    .ForwardHostService<DiscordSocketClient>()
-                    .ForwardHostService<IDiscordClient>()
-                    .ForwardHostService<IFileProvider>()
-                    .ForwardHostService<IHostApplicationLifetime>()
-                    .UseShadowCopying();
-            });
-            // Add Plugin endpoints and Razor components
-            services.AddPluginEndpoints<IInteractionModuleBase>();
-            services.AddPluginRazorComponents<IInteractionModuleBase>();
-            // Add Plugin hosted service manager
-            services.AddPluginHostedServices<IInteractionModuleBase>();
-            // Add Plugin static assets
-            services.AddPluginStaticAssets<IInteractionModuleBase>();
-        }
-
-        /// <summary>
-        /// Configure the application request processing pipeline.
-        /// </summary>
-        /// 
-        /// <param name="application">
-        /// The application host.
-        /// </param>
-        /// 
-        /// <param name="environment">
-        /// The application's <see cref="IWebHostEnvironment"/>.
-        /// </param>
-        public static void Configure(this IApplicationBuilder application, IWebHostEnvironment environment)
-        {
-            // If the current hosting environment is a development environment
-            if (environment.IsDevelopment())
-            {
-                // Use the developer exception page
-                application.UseDeveloperExceptionPage();
-            }
-            // Otherwise
-            else
-            {
-                // Use the exception handler
-                application.UseExceptionHandler("/Error");
-                // Use HSTS
-                application.UseHsts();
-            }
-
-            // Use HTTPS Redirection
-            application.UseHttpsRedirection();
-
-            // Use Routing
-            application.UseRouting();
-
-            // Use Authentication
-            application.UseAuthentication();
-
-            // Use Authorization
-            application.UseAuthorization();
-
-            // Set file upload limit for plugin upload UI
-            application.Use((httpContext, next) =>
-            {
-                // If the method/path match the expected values
-                if (HttpMethods.IsPost(httpContext.Request.Method) && httpContext.Request.Path.Equals(Routes.Plugins.Upload, StringComparison.OrdinalIgnoreCase))
+            options
+                .ConfigureAssemblySharing(sharing =>
                 {
-                    IHttpMaxRequestBodySizeFeature? sizeFeature = httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
-                    if (sizeFeature is { IsReadOnly: false })
-                    {
-                        // Set max request body size to 100MB
-                        sizeFeature.MaxRequestBodySize = 100 * 1024 * 1024;
-                    }
-                }
-                return next(httpContext);
-            });
-
-            // Use Antiforgery
-            application.UseAntiforgery();
-
-            // Map Razor Pages
-            application.UseEndpoints(builder =>
-            {
-                // Map static assets
-                builder.MapStaticAssets();
-                
-                // Redirect root to configured default path
-                builder.MapGet("/", (IOptionsMonitor<Routing> routing) =>
-                    Results.Redirect(routing.CurrentValue.DefaultPath ?? "/"));
-
-                // Map Plugin endpoints, Razor components, and static assets
-                builder.MapPluginEndpoints<IInteractionModuleBase>();
-                builder.MapPluginRazorComponents<IInteractionModuleBase, App>();
-                builder.MapPluginStaticAssets<IInteractionModuleBase>();
-
-                // Map Razor Components
-                builder.MapRazorComponents<App>()
-                    .AddDiscordUIComponents();
-            });
-        }
+                    sharing.ShareAssembly<IInteractionContext>();
+                    sharing.ShareAssembly<IInteractionModuleBase>();
+                    sharing.ShareAssembly<DiscordSocketClient>();
+                })
+                .ForwardHostService<DiscordSocketClient>()
+                .ForwardHostService<IDiscordClient>()
+                .ForwardHostService<IFileProvider>()
+                .UseShadowCopying();
+        });
+        // Add Plugin endpoints and Razor components
+        services.AddPluginEndpoints<IInteractionModuleBase>();
+        services.AddPluginRazorComponents<IInteractionModuleBase>();
+        // Add Plugin hosted service manager
+        services.AddPluginHostedServices<IInteractionModuleBase>();
+        // Add Plugin static assets
+        services.AddPluginStaticAssets<IInteractionModuleBase>();
     }
 
     /// <summary>
-    /// Extension methods for registering <see cref="IFileProvider"/> services.
+    /// Configure the application request processing pipeline.
     /// </summary>
-    public static class IFileProviderExtensions
+    /// 
+    /// <param name="application">
+    /// The application host.
+    /// </param>
+    /// 
+    /// <param name="environment">
+    /// The application's <see cref="IWebHostEnvironment"/>.
+    /// </param>
+    public static void Configure(this IApplicationBuilder application, IWebHostEnvironment environment)
     {
-        /// <summary>
-        /// Registers a singleton <see cref="PhysicalFileProvider"/> rooted at the specified <paramref name="subpath"/> under the content root.
-        /// </summary>
-        /// <param name="services">The <see cref="IServiceCollection"/> to register the file provider in.</param>
-        /// <param name="environment">The hosting environment providing the content root path.</param>
-        /// <param name="subpath">The relative subpath under the content root. Defaults to <c>Content</c>.</param>
-        /// <returns>The provided <see cref="IServiceCollection"/> instance for chaining.</returns>
-        public static IServiceCollection AddContentFileProvider(this IServiceCollection services, IHostEnvironment environment, String subpath = "Content")
+        // If the current hosting environment is a development environment
+        if (environment.IsDevelopment())
         {
-            String contentPath = Path.Combine(environment.ContentRootPath, subpath);
-            services.AddSingleton<IFileProvider>(new PhysicalFileProvider(contentPath));
-            return services;
+            // Use the developer exception page
+            application.UseDeveloperExceptionPage();
         }
+        // Otherwise
+        else
+        {
+            // Use the exception handler
+            application.UseExceptionHandler("/Error");
+            // Use HSTS
+            application.UseHsts();
+        }
+
+        // Use HTTPS Redirection
+        application.UseHttpsRedirection();
+
+        // Use Routing
+        application.UseRouting();
+
+        // Use Authentication
+        application.UseAuthentication();
+
+        // Use Authorization
+        application.UseAuthorization();
+
+        // Set file upload limit for plugin upload UI
+        application.Use((httpContext, next) =>
+        {
+            // If the method/path match the expected values
+            if (HttpMethods.IsPost(httpContext.Request.Method) && httpContext.Request.Path.Equals(Routes.Plugins.Upload, StringComparison.OrdinalIgnoreCase))
+            {
+                IHttpMaxRequestBodySizeFeature? sizeFeature = httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+                if (sizeFeature is { IsReadOnly: false })
+                {
+                    // Set max request body size to 100MB
+                    sizeFeature.MaxRequestBodySize = 100 * 1024 * 1024;
+                }
+            }
+            return next(httpContext);
+        });
+
+        // Use Antiforgery
+        application.UseAntiforgery();
+
+        // Map Razor Pages
+        application.UseEndpoints(builder =>
+        {
+            // Map static assets
+            builder.MapStaticAssets();
+            
+            // Redirect root to configured default path
+            builder.MapGet("/", (IOptionsMonitor<Routing> routing) =>
+                Results.Redirect(routing.CurrentValue.DefaultPath ?? "/"));
+
+            // Map Plugin endpoints, Razor components, and static assets
+            builder.MapPluginEndpoints<IInteractionModuleBase>();
+            builder.MapPluginRazorComponents<IInteractionModuleBase, App>();
+            builder.MapPluginStaticAssets<IInteractionModuleBase>();
+
+            // Map Razor Components
+            builder.MapRazorComponents<App>()
+                .AddDiscordUIComponents();
+        });
+    }
+}
+
+/// <summary>
+/// Extension methods for registering <see cref="IFileProvider"/> services.
+/// </summary>
+public static class IFileProviderExtensions
+{
+    /// <summary>
+    /// Registers a singleton <see cref="PhysicalFileProvider"/> rooted at the specified <paramref name="subpath"/> under the content root.
+    /// </summary>
+    /// <param name="services">The <see cref="IServiceCollection"/> to register the file provider in.</param>
+    /// <param name="environment">The hosting environment providing the content root path.</param>
+    /// <param name="subpath">The relative subpath under the content root. Defaults to <c>Content</c>.</param>
+    /// <returns>The provided <see cref="IServiceCollection"/> instance for chaining.</returns>
+    public static IServiceCollection AddContentFileProvider(this IServiceCollection services, IHostEnvironment environment, String subpath = "Content")
+    {
+        String contentPath = Path.Combine(environment.ContentRootPath, subpath);
+        services.AddSingleton<IFileProvider>(new PhysicalFileProvider(contentPath));
+        return services;
     }
 }

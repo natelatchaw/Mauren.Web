@@ -26,6 +26,8 @@ public sealed class ModuleRepositoryTests : IDisposable
     private readonly DiscordSocketClient _discordClient;
     private readonly InteractionService _interactionService;
     private readonly StubPluginLoader _pluginLoader;
+    private readonly IModuleRegistry _moduleRegistry;
+    private readonly IModuleValidator _moduleValidator;
     private readonly ModuleRepository<IInteractionModuleBase> _repository;
     private readonly IServiceProvider _emptyProvider;
 
@@ -37,11 +39,18 @@ public sealed class ModuleRepositoryTests : IDisposable
         _discordClient = new DiscordSocketClient(new DiscordSocketConfig());
         _interactionService = new InteractionService(_discordClient.Rest);
         _pluginLoader = new StubPluginLoader();
+        _moduleRegistry = new ModuleRegistry();
+        _moduleValidator = new ModuleValidator(
+            NullLogger<ModuleValidator>.Instance,
+            _interactionService,
+            _discordClient,
+            _moduleRegistry);
         _repository = new ModuleRepository<IInteractionModuleBase>(
             NullLogger<ModuleRepository<IInteractionModuleBase>>.Instance,
             _pluginLoader,
             _interactionService,
-            _discordClient);
+            _moduleRegistry,
+            _moduleValidator);
         _emptyProvider = new ServiceCollection().BuildServiceProvider();
     }
 
@@ -64,7 +73,7 @@ public sealed class ModuleRepositoryTests : IDisposable
         await repo.LoadModulesAsync(CreateContext("plugin-a", typeof(PingModuleA)));
         await repo.LoadModulesAsync(CreateContext("plugin-b", typeof(PingModuleB)));
 
-        IReadOnlyList<CommandConflict> conflicts = await repo.ValidateCommandsAsync();
+        IReadOnlyList<CommandConflict> conflicts = await _moduleValidator.ValidateCommandsAsync();
 
         CommandConflict conflict = Assert.Single(conflicts);
         Assert.Equal(CommandType.Slash, conflict.CommandType);
@@ -84,7 +93,7 @@ public sealed class ModuleRepositoryTests : IDisposable
         await repo.LoadModulesAsync(CreateContext("plugin-a", typeof(PingModuleA)));
         await repo.LoadModulesAsync(CreateContext("plugin-b", typeof(MixedCasePingModule)));
 
-        IReadOnlyList<CommandConflict> conflicts = await repo.ValidateCommandsAsync();
+        IReadOnlyList<CommandConflict> conflicts = await _moduleValidator.ValidateCommandsAsync();
 
         CommandConflict conflict = Assert.Single(conflicts);
         Assert.Equal(CommandType.Slash, conflict.CommandType);
@@ -100,7 +109,7 @@ public sealed class ModuleRepositoryTests : IDisposable
         IModuleRepository<IInteractionModuleBase> repo = _repository;
         await repo.LoadModulesAsync(CreateContext("plugin-a", typeof(MultiTypeInfoModule)));
 
-        IReadOnlyList<CommandConflict> conflicts = await repo.ValidateCommandsAsync();
+        IReadOnlyList<CommandConflict> conflicts = await _moduleValidator.ValidateCommandsAsync();
 
         Assert.Empty(conflicts);
     }
@@ -115,7 +124,7 @@ public sealed class ModuleRepositoryTests : IDisposable
         await repo.LoadModulesAsync(CreateContext("plugin-a", typeof(AdminGroupModuleA)));
         await repo.LoadModulesAsync(CreateContext("plugin-b", typeof(AdminGroupModuleB)));
 
-        IReadOnlyList<CommandConflict> conflicts = await repo.ValidateCommandsAsync();
+        IReadOnlyList<CommandConflict> conflicts = await _moduleValidator.ValidateCommandsAsync();
 
         CommandConflict conflict = Assert.Single(conflicts);
         Assert.Equal(CommandType.Slash, conflict.CommandType);
@@ -133,7 +142,7 @@ public sealed class ModuleRepositoryTests : IDisposable
         await repo.LoadModulesAsync(CreateContext("plugin-a", typeof(AdminGroupModuleA)));
         await repo.LoadModulesAsync(CreateContext("plugin-b", typeof(AdminStandaloneModule)));
 
-        IReadOnlyList<CommandConflict> conflicts = await repo.ValidateCommandsAsync();
+        IReadOnlyList<CommandConflict> conflicts = await _moduleValidator.ValidateCommandsAsync();
 
         CommandConflict conflict = Assert.Single(conflicts);
         Assert.Equal(CommandType.Slash, conflict.CommandType);
@@ -148,8 +157,7 @@ public sealed class ModuleRepositoryTests : IDisposable
     {
         await _interactionService.AddModuleAsync<PingModuleA>(_emptyProvider);
 
-        IModuleRepository<IInteractionModuleBase> repo = _repository;
-        IReadOnlyList<LoadedCommandMetadata> commands = await repo.GetLoadedCommandsAsync();
+        IReadOnlyList<LoadedCommandMetadata> commands = await _moduleValidator.GetLoadedCommandsAsync();
 
         LoadedCommandMetadata command = Assert.Single(commands);
         Assert.Equal("ping", command.Name);
@@ -169,11 +177,11 @@ public sealed class ModuleRepositoryTests : IDisposable
 
         await repo.LoadModulesAsync(contextA);
         await repo.LoadModulesAsync(contextB);
-        Assert.Single(await repo.ValidateCommandsAsync());
+        Assert.Single(await _moduleValidator.ValidateCommandsAsync());
 
         await repo.UnloadModulesAsync(contextB);
 
-        Assert.Empty(await repo.ValidateCommandsAsync());
+        Assert.Empty(await _moduleValidator.ValidateCommandsAsync());
     }
 
     /// <summary>

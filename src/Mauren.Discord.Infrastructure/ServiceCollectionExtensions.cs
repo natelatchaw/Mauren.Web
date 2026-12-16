@@ -12,68 +12,67 @@ using Mauren.Discord.Infrastructure.Plugins;
 using Microsoft.Extensions.Configuration;
 using RunMode = Discord.Interactions.RunMode;
 
-namespace Microsoft.Extensions.DependencyInjection
+namespace Microsoft.Extensions.DependencyInjection;
+
+/// <summary>
+/// Extension methods for setting up Discord core services in an <see cref="IServiceCollection"/>.
+/// </summary>
+public static class DiscordCoreServiceCollectionExtensions
 {
     /// <summary>
-    /// Extension methods for setting up Discord core services in an <see cref="IServiceCollection"/>.
+    /// Adds Discord infrastructure services and options configuration to the specified <see cref="IServiceCollection"/>.
     /// </summary>
-    public static class DiscordCoreServiceCollectionExtensions
+    /// 
+    /// <param name="services">
+    /// The <see cref="IServiceCollection"/> to add services to.
+    /// </param>
+    /// 
+    /// <param name="configuration">
+    /// The <see cref="IConfigurationManager"/> used to register configuration sources and bind options.
+    /// </param>    
+    /// 
+    /// <returns>
+    /// The same <see cref="IServiceCollection"/> instance so that additional calls can be chained.
+    /// </returns>
+    public static IServiceCollection AddDiscordInfrastructureServices(this IServiceCollection services, IConfigurationManager configuration)
     {
-        /// <summary>
-        /// Adds Discord infrastructure services and options configuration to the specified <see cref="IServiceCollection"/>.
-        /// </summary>
-        /// 
-        /// <param name="services">
-        /// The <see cref="IServiceCollection"/> to add services to.
-        /// </param>
-        /// 
-        /// <param name="configuration">
-        /// The <see cref="IConfigurationManager"/> used to register configuration sources and bind options.
-        /// </param>    
-        /// 
-        /// <returns>
-        /// The same <see cref="IServiceCollection"/> instance so that additional calls can be chained.
-        /// </returns>
-        public static IServiceCollection AddDiscordInfrastructureServices(this IServiceCollection services, IConfigurationManager configuration)
+        // Add the options provider service and add bot options
+        services.AddOptionsProvider<BotOptions>(configuration, "Content/data.json");
+        // Add the manifest parser
+        services.AddSingleton<IManifestParser, JsonManifestParser>();
+        // Add the bot worker
+        services.AddBotWorker();
+        // Add the plugin worker
+        services.AddPluginWorker<IInteractionModuleBase>();
+
+        // Add Discord.Net services
+        services.AddDiscordNet(configuration, new DiscordNetConfig
         {
-            // Add the options provider service and add bot options
-            services.AddOptionsProvider<BotOptions>(configuration, "Content/data.json");
-            // Add the manifest parser
-            services.AddSingleton<IManifestParser, JsonManifestParser>();
-            // Add the bot worker
-            services.AddBotWorker();
-            // Add the plugin worker
-            services.AddPluginWorker<IInteractionModuleBase>();
-
-            // Add Discord.Net services
-            services.AddDiscordNet(configuration, new DiscordNetConfig
+            // Configure the Discord Socket
+            DiscordSocketConfig = new DiscordSocketConfig
             {
-                // Configure the Discord Socket
-                DiscordSocketConfig = new DiscordSocketConfig
-                {
-                    EnableVoiceDaveEncryption = true,
-                },
-                // Configure the Command Service
-                CommandServiceConfig = new CommandServiceConfig
-                {
+                EnableVoiceDaveEncryption = true,
+            },
+            // Configure the Command Service
+            CommandServiceConfig = new CommandServiceConfig
+            {
 
-                },
-                // Configure the Interaction Service
-                InteractionServiceConfig = new InteractionServiceConfig
-                {
-                    DefaultRunMode = RunMode.Async,
-                },
-            });
-            // Add Logging Binder service
-            services.AddHostedService<LoggingBinderService>();
+            },
+            // Configure the Interaction Service
+            InteractionServiceConfig = new InteractionServiceConfig
+            {
+                DefaultRunMode = RunMode.Async,
+            },
+        });
+        // Add Logging Binder service
+        services.AddHostedService<LoggingBinderService>();
 
-            // Add Connection Status Tracker service
-            services.AddSingleton<ConnectionStatusTracker>();
-            services.AddSingleton<IConnectionStatusProvider>((IServiceProvider serviceProvider) => serviceProvider.GetRequiredService<ConnectionStatusTracker>());
-            services.AddHostedService((IServiceProvider serviceProvider) => serviceProvider.GetRequiredService<ConnectionStatusTracker>());
+        // Add Connection Status Tracker service
+        services.AddSingleton<ConnectionStatusTracker>();
+        services.AddSingleton<IConnectionStatusProvider>((IServiceProvider serviceProvider) => serviceProvider.GetRequiredService<ConnectionStatusTracker>());
+        services.AddHostedService((IServiceProvider serviceProvider) => serviceProvider.GetRequiredService<ConnectionStatusTracker>());
 
-            // Return the service collection
-            return services;
-        }
+        // Return the service collection
+        return services;
     }
 }
