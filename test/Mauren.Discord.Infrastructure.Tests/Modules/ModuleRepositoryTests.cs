@@ -64,23 +64,23 @@ public sealed class ModuleRepositoryTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies that duplicate top-level slash commands across two loaded plugins produce a conflict.
+    /// Verifies that loading an exact-case duplicate slash command across two plugins fails atomically
+    /// and rolls back the conflicting plugin without disturbing the existing plugin.
     /// </summary>
     [Fact]
-    public async Task ValidateCommandsAsync_DetectsDuplicateSlashCommandAcrossPlugins()
+    public async Task LoadModulesAsync_ThrowsAndRollsBackOnExactDuplicateSlashCommandAcrossPlugins()
     {
         IModuleRepository<IInteractionModuleBase> repo = _repository;
         await repo.LoadModulesAsync(CreateContext("plugin-a", typeof(PingModuleA)));
-        await repo.LoadModulesAsync(CreateContext("plugin-b", typeof(PingModuleB)));
 
-        IReadOnlyList<CommandConflict> conflicts = await _moduleValidator.ValidateCommandsAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => repo.LoadModulesAsync(CreateContext("plugin-b", typeof(PingModuleB))));
 
-        CommandConflict conflict = Assert.Single(conflicts);
-        Assert.Equal(CommandType.Slash, conflict.CommandType);
-        Assert.Equal("PING", conflict.CommandName);
-        Assert.Equal(2, conflict.Sources.Count);
-        Assert.Contains(conflict.Sources, (LoadedCommandMetadata source) => source.ModuleName == nameof(PingModuleA) && source.IsTrackedByHost);
-        Assert.Contains(conflict.Sources, (LoadedCommandMetadata source) => source.ModuleName == nameof(PingModuleB));
+        Assert.True(_moduleRegistry.ContainsPlugin("plugin-a"));
+        Assert.False(_moduleRegistry.ContainsPlugin("plugin-b"));
+        IReadOnlyList<LoadedCommandMetadata> commands = await _moduleValidator.GetLoadedCommandsAsync();
+        LoadedCommandMetadata remaining = Assert.Single(commands);
+        Assert.Equal("plugin-a", remaining.PluginId);
     }
 
     /// <summary>
@@ -199,6 +199,136 @@ public sealed class ModuleRepositoryTests : IDisposable
     }
 
     /// <summary>
+    /// Verifies that nested <c>public</c> <c>[Group]</c> submodules are registered once via their parent module
+    /// and not duplicated when both types appear in <see cref="IPluginContext{TContract}.Types"/>.
+    /// </summary>
+    [Fact]
+    public async Task LoadModulesAsync_SkipsNestedGroupSubmoduleAndRegistersParentOnce()
+    {
+        IModuleRepository<IInteractionModuleBase> repo = _repository;
+        IPluginContext<IInteractionModuleBase> context = CreateContext(
+            "plugin-nested",
+            typeof(OuterGroupHostModule),
+            typeof(OuterGroupHostModule.NestedSubModule));
+
+        await repo.LoadModulesAsync(context);
+
+        ModuleInfo topLevelModule = Assert.Single(_interactionService.Modules, (ModuleInfo module) => !module.IsSubModule);
+        Assert.Equal(nameof(OuterGroupHostModule), topLevelModule.Name);
+        Assert.Empty(await _moduleValidator.ValidateCommandsAsync());
+    }
+
+    /// <summary>
+    /// Verifies that a mid-load failure rolls back all previously added modules for that plugin.
+    /// </summary>
+    [Fact]
+    public async Task LoadModulesAsync_RollsBackLoadedModulesWhenMidLoadFails()
+    {
+        IModuleRepository<IInteractionModuleBase> repo = _repository;
+        IPluginContext<IInteractionModuleBase> context = CreateContext(
+            "plugin-partial",
+            typeof(PingModuleA),
+            typeof(PingModuleB));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repo.LoadModulesAsync(context));
+
+        Assert.False(_moduleRegistry.ContainsPlugin("plugin-partial"));
+        Assert.Empty(_interactionService.Modules);
+        Assert.Empty(await _moduleValidator.GetLoadedCommandsAsync());
+    }
+
+    /// <summary>
+    /// Verifies that cancellation mid-load rolls back all previously added modules for that plugin.
+    /// </summary>
+    [Fact]
+    public async Task LoadModulesAsync_RollsBackLoadedModulesWhenCancelledMidLoad()
+    {
+        IModuleRepository<IInteractionModuleBase> repo = _repository;
+        using CancellationTokenSource cancellationTokenSource = new();
+        IPluginContext<IInteractionModuleBase> context = new StubPluginContext(
+            "plugin-cancel",
+            YieldThenCancel(cancellationTokenSource),
+            _emptyProvider);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => repo.LoadModulesAsync(context, cancellationTokenSource.Token));
+
+        Assert.False(_moduleRegistry.ContainsPlugin("plugin-cancel"));
+        Assert.Empty(_interactionService.Modules);
+        Assert.Empty(await _moduleValidator.GetLoadedCommandsAsync());
+    }
+
+    /// <summary>
+    /// Verifies that loading the same plugin identifier twice unloads the previous modules cleanly without duplicates.
+    /// </summary>
+    [Fact]
+    public async Task LoadModulesAsync_ReloadsIdempotentlyWithoutDuplicates()
+    {
+        IModuleRepository<IInteractionModuleBase> repo = _repository;
+        IPluginContext<IInteractionModuleBase> context = CreateContext("plugin-idempotent", typeof(PingModuleA));
+
+        await repo.LoadModulesAsync(context);
+        await repo.LoadModulesAsync(context);
+
+        Assert.True(_moduleRegistry.ContainsPlugin("plugin-idempotent"));
+        Assert.Single(_interactionService.Modules);
+        Assert.Empty(await _moduleValidator.ValidateCommandsAsync());
+    }
+
+    /// <summary>
+    /// Verifies that unloading a plugin sweeps rogue untracked modules belonging to that plugin.
+    /// </summary>
+    [Fact]
+    public async Task UnloadModulesAsync_SweepsRogueUntrackedModules()
+    {
+        IModuleRepository<IInteractionModuleBase> repo = _repository;
+        await _interactionService.AddModuleAsync<PingModuleA>(_emptyProvider);
+        Assert.Single(_interactionService.Modules);
+
+        await repo.UnloadModulesAsync(CreateContext("plugin-rogue", typeof(PingModuleA)));
+
+        Assert.Empty(_interactionService.Modules);
+        Assert.Empty(await _moduleValidator.GetLoadedCommandsAsync());
+    }
+
+    /// <summary>
+    /// Verifies that concurrent load and unload operations serialize cleanly without leaving leaked modules.
+    /// </summary>
+    [Fact]
+    public async Task LoadAndUnloadModulesAsync_SerializesConcurrentOperations()
+    {
+        IModuleRepository<IInteractionModuleBase> repo = _repository;
+        IPluginContext<IInteractionModuleBase> context1 = CreateContext("plugin-1", typeof(PingModuleA));
+        IPluginContext<IInteractionModuleBase> context2 = CreateContext("plugin-2", typeof(AdminGroupModuleA));
+        IPluginContext<IInteractionModuleBase> context3 = CreateContext("plugin-3", typeof(MultiTypeInfoModule));
+
+        await Task.WhenAll(
+            repo.LoadModulesAsync(context1),
+            repo.LoadModulesAsync(context2),
+            repo.LoadModulesAsync(context3));
+
+        Assert.Equal(3, _interactionService.Modules.Count);
+
+        await Task.WhenAll(
+            repo.UnloadModulesAsync(context1),
+            repo.UnloadModulesAsync(context2),
+            repo.UnloadModulesAsync(context3));
+
+        Assert.Empty(_interactionService.Modules);
+        Assert.Empty(await _moduleValidator.GetLoadedCommandsAsync());
+    }
+
+    /// <summary>
+    /// Yields a valid module type, cancels <paramref name="cancellationTokenSource"/>, and yields a second type.
+    /// </summary>
+    private static IEnumerable<Type> YieldThenCancel(CancellationTokenSource cancellationTokenSource)
+    {
+        yield return typeof(PingModuleA);
+        cancellationTokenSource.Cancel();
+        yield return typeof(AdminStandaloneModule);
+    }
+
+    /// <summary>
     /// Creates an in-memory <see cref="IPluginContext{TContract}"/> for the specified module types.
     /// </summary>
     private IPluginContext<IInteractionModuleBase> CreateContext(String pluginId, params Type[] types)
@@ -305,6 +435,26 @@ public sealed class ModuleRepositoryTests : IDisposable
     }
 
     /// <summary>
+    /// Test module containing a nested <c>public</c> <c>[Group]</c> submodule.
+    /// </summary>
+    [Group("outer", "Outer group")]
+    public sealed class OuterGroupHostModule : InteractionModuleBase<SocketInteractionContext>
+    {
+        /// <summary>
+        /// Nested subcommand group discovered automatically by Discord.Net.
+        /// </summary>
+        [Group("sub", "Nested subcommand group")]
+        public sealed class NestedSubModule : InteractionModuleBase<SocketInteractionContext>
+        {
+            /// <summary>
+            /// Nested subcommand.
+            /// </summary>
+            [SlashCommand("run", "Run nested command")]
+            public Task RunAsync() => Task.CompletedTask;
+        }
+    }
+
+    /// <summary>
     /// Minimal stub <see cref="IPluginLoader{TContract}"/> for unit testing.
     /// </summary>
     private sealed class StubPluginLoader : IPluginLoader<IInteractionModuleBase>
@@ -351,7 +501,7 @@ public sealed class ModuleRepositoryTests : IDisposable
         /// <summary>
         /// Initializes a new instance of <see cref="StubPluginContext"/>.
         /// </summary>
-        public StubPluginContext(String id, IReadOnlyCollection<Type> types, IServiceProvider provider)
+        public StubPluginContext(String id, IEnumerable<Type> types, IServiceProvider provider)
         {
             Id = id;
             Types = types;

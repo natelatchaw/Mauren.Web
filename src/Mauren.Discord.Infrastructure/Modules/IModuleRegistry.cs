@@ -72,4 +72,11 @@ internal interface IModuleRegistry
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The <see cref="IServiceProvider"/> associated with the module.</returns>
     Task<IServiceProvider> GetServiceProviderAsync(ModuleInfo moduleInfo, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Determines whether the specified plugin identifier already has registered modules in the registry.
+    /// </summary>
+    /// <param name="pluginId">The unique plugin context identifier.</param>
+    /// <returns><see langword="true"/> if the plugin is currently registered; otherwise, <see langword="false"/>.</returns>
+    Boolean ContainsPlugin(String pluginId);
 }

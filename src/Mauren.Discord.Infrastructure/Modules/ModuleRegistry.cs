@@ -108,4 +108,10 @@ internal sealed class ModuleRegistry : IModuleRegistry
         // Return the service provider
         return Task.FromResult(serviceProvider);
     }
+
+    /// <inheritdoc/>
+    Boolean IModuleRegistry.ContainsPlugin(String pluginId)
+    {
+        return _registry.ContainsKey(pluginId);
+    }
 }

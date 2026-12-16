@@ -20,7 +20,7 @@ Work in this order to resolve the production `50035` command sync incident first
 
 1. [ ] **Phase 1 — P0 Command Sync & Plugin Lifecycle Safety:**
    - [x] `BUG-01` *(root — `ModuleRepository` pre-flight validation & incident diagnostics)*
-   - [ ] `CONC-01` ← `BUG-01` *(serialize `ModuleRepository`, filter nested `[Group]` submodules, rollback & orphan sweep)*
+   - [x] `CONC-01` ← `BUG-01` *(serialize `ModuleRepository`, filter nested `[Group]` submodules, rollback & orphan sweep)*
    - [ ] `BUG-08` ← `BUG-01` *(modal ambiguity detection)*
    - [ ] `BUG-02` *(root — `PluginRepository` string keying, `.deps.json` via `ScanAsync`, 0-plugin error)*
    - [ ] `CONC-02` ← `BUG-02` *(serialize `PluginRepository` lifecycle & unique entry assembly names)*
@@ -66,7 +66,7 @@ flowchart TD
 
     subgraph P1["Phase 1 — P0 Command Sync & Plugin Lifecycle"]
         BUG01["BUG-01: Pre-flight duplicate validation"]:::done
-        CONC01["CONC-01: ModuleRepository lock & rollback"]:::todo
+        CONC01["CONC-01: ModuleRepository lock & rollback"]:::done
         BUG08["BUG-08: Modal ambiguity guard"]:::todo
         BUG02["BUG-02: PluginRepository keying & ScanAsync"]:::todo
         CONC02["CONC-02: PluginRepository lock & dedup"]:::todo
@@ -174,7 +174,7 @@ flowchart TD
 | `BUG-06` | **P1** | [ ] | — | `UI` | Fix `Token.razor` discarding `Result` from `Dispatcher.DispatchAsync` |
 | `BUG-07` | **P2** | [ ] | `CONC-05` | `Infrastructure` | Fix `InteractionCommandErrorHandler` spacing, `ModuleInfo.Name` & unused `_client` |
 | `BUG-08` | **P2** | [ ] | `BUG-01` | `Infrastructure` | Replace `.SingleOrDefault()` in `InteractionHandler.SearchModalCommand` with ambiguity guard |
-| `CONC-01` | **P0** | [ ] | `BUG-01` | `Infrastructure` | Serialize `ModuleRepository`, filter nested `[Group]` submodules, atomic rollback & orphan sweep |
+| `CONC-01` | **P0** | [x] | `BUG-01` | `Infrastructure` | Serialize `ModuleRepository`, filter nested `[Group]` submodules, atomic rollback & orphan sweep |
 | `CONC-02` | **P0** | [ ] | `BUG-02` | `Infrastructure` | Serialize `PluginRepository` lifecycle mutations & enforce unique entry assembly names |
 | `CONC-03` | **P0** | [ ] | — | `Infrastructure` | Tombstone-safe `.deleting-*` directory rename, retry & startup sweep in `PluginArchiveManager` |
 | `CONC-04` | **P0** | [ ] | `CONC-02`, `CONC-03` | `Application` | Deduplicate / atomically upgrade duplicate plugin archives & clean up invalid `.zip` uploads |
@@ -328,7 +328,7 @@ flowchart TD
 
 ## 2. Concurrency, Lifecycle & Clean-Unload Hardening
 
-### [ ] `CONC-01` (`P0`) — Serialize `ModuleRepository`, Filter Nested Submodules, Atomic Rollback & Orphan Sweep
+### [x] `CONC-01` (`P0`) — Serialize `ModuleRepository`, Filter Nested Submodules, Atomic Rollback & Orphan Sweep
 - **Files & Symbols:**
   - `src/Mauren.Discord.Infrastructure/Modules/ModuleRepository.cs` (`LoadModulesAsync`, `UnloadModulesAsync`, `SyncCommandsAsync`)
 - **Problem / Current Behavior:**
