@@ -10,8 +10,15 @@ namespace Mauren.Discord.Application.Features.Connection
     /// <inheritdoc/>
     public class GetGuildsQueryHandler : IQueryHandler<GetGuildsQuery, Result<IEnumerable<IGuild>>>
     {
+        /// <summary>
+        /// The Discord client used to retrieve connected guilds.
+        /// </summary>
         private readonly IDiscordClient _client;
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="GetGuildsQueryHandler"/> class.
+        /// </summary>
+        /// <param name="client">The Discord client.</param>
         public GetGuildsQueryHandler(IDiscordClient client)
         {
             _client = client;

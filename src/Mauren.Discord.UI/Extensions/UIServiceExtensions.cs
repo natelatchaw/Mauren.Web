@@ -3,6 +3,9 @@ using System.Reflection;
 
 namespace Microsoft.Extensions.DependencyInjection
 {
+    /// <summary>
+    /// Extension methods for registering Discord UI Razor components.
+    /// </summary>
     public static class UIServiceExtensions
     {
         /// <summary>

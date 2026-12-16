@@ -1,0 +1,23 @@
+stages:
+  - publish
+
+pages:
+  stage: publish
+  image: python:3-alpine
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      changes:
+        - schemas/**/*
+        - Directory.Build.props
+        - .gitlab-ci.yml
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+  script:
+    - python3 -m json.tool schemas/plugin.schema.json > /dev/null
+    - VERSION_PREFIX=$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' Directory.Build.props | tr -d '[:space:]')
+    - MAJOR_MINOR=$(echo "$VERSION_PREFIX" | awk -F. '{print "v" $1 "." $2}')
+    - mkdir -p "public/schemas/${MAJOR_MINOR}" "public/schemas/latest"
+    - cp schemas/plugin.schema.json "public/schemas/${MAJOR_MINOR}/plugin.schema.json"
+    - cp schemas/plugin.schema.json "public/schemas/latest/plugin.schema.json"
+  artifacts:
+    paths:
+      - public

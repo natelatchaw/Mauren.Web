@@ -13,6 +13,9 @@ using System.Threading.Tasks;
 
 namespace Mauren.Discord.Infrastructure.Hosting
 {
+    /// <summary>
+    /// Background service managing the Discord client lifecycle and token updates.
+    /// </summary>
     internal class BotWorker : BackgroundService
     {
         /// <summary>
@@ -26,7 +29,7 @@ namespace Mauren.Discord.Infrastructure.Hosting
         private readonly IOptionsProvider<BotOptions> _optionsProvider;
 
         /// <summary>
-        /// 
+        /// The Discord socket client managed by this worker.
         /// </summary>
         private readonly DiscordSocketClient _client;
 
@@ -37,15 +40,22 @@ namespace Mauren.Discord.Infrastructure.Hosting
         private readonly Channel<String> _tokenChannel;
 
         /// <summary>
-        /// 
+        /// Observer forwarding token changes from <see cref="IOptionsProvider{TOptions}"/> to the token channel.
         /// </summary>
         private readonly TokenObserver _tokenObserver;
 
         /// <summary>
-        /// 
+        /// Controller used to start, pause, and resume the worker loop.
         /// </summary>
         private readonly BotWorkerController<IBotWorker> _controller;
 
+        /// <summary>
+        /// Initializes a new instance of <see cref="BotWorker"/>.
+        /// </summary>
+        /// <param name="logger">The logger instance.</param>
+        /// <param name="controller">The worker lifecycle controller.</param>
+        /// <param name="optionsProvider">The bot options provider.</param>
+        /// <param name="client">The Discord socket client.</param>
         public BotWorker(ILogger<BotWorker> logger, BotWorkerController<IBotWorker> controller, IOptionsProvider<BotOptions> optionsProvider, DiscordSocketClient client)
         {
             _logger = logger;
@@ -63,22 +73,6 @@ namespace Mauren.Discord.Infrastructure.Hosting
 
             _client.LoggedIn += OnLoggedIn;
             _client.LoggedOut += OnLoggedOut;
-        }
-
-        private Task OnLoggedIn()
-        {
-            if (_logger.IsEnabled(LogLevel.Information))
-                _logger.Log(LogLevel.Information, "Logged in to Discord");
-
-            return Task.CompletedTask;
-        }
-
-        private Task OnLoggedOut()
-        {
-            if (_logger.IsEnabled(LogLevel.Information))
-                _logger.Log(LogLevel.Information, "Logged out from Discord");
-
-            return Task.CompletedTask;
         }
 
         /// <inheritdoc/>
@@ -134,7 +128,11 @@ namespace Mauren.Discord.Infrastructure.Hosting
             }
         }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Runs the bot token observation and Discord client connection loop until cancelled.
+        /// </summary>
+        /// <param name="stoppingToken">A token to monitor for cancellation requests.</param>
+        /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
         protected async Task RunAsync(CancellationToken stoppingToken)
         {
             try
@@ -202,6 +200,36 @@ namespace Mauren.Discord.Infrastructure.Hosting
             }
         }
 
+        /// <summary>
+        /// Logs a message when the Discord client logs in.
+        /// </summary>
+        /// <returns>A completed <see cref="Task"/>.</returns>
+        private Task OnLoggedIn()
+        {
+            if (_logger.IsEnabled(LogLevel.Information))
+                _logger.Log(LogLevel.Information, "Logged in to Discord");
+
+            return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// Logs a message when the Discord client logs out.
+        /// </summary>
+        /// <returns>A completed <see cref="Task"/>.</returns>
+        private Task OnLoggedOut()
+        {
+            if (_logger.IsEnabled(LogLevel.Information))
+                _logger.Log(LogLevel.Information, "Logged out from Discord");
+
+            return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// Logs in and starts the Discord socket client using the specified bot token.
+        /// </summary>
+        /// <param name="token">The Discord bot token.</param>
+        /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+        /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
         private async Task StartClientAsync(String token, CancellationToken cancellationToken = default)
         {
             // Log the client in to a new session
@@ -219,6 +247,11 @@ namespace Mauren.Discord.Infrastructure.Hosting
                 _logger.Log(LogLevel.Debug, "Started client");
         }
 
+        /// <summary>
+        /// Stops and logs out the Discord socket client.
+        /// </summary>
+        /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+        /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
         private async Task StopClientAsync(CancellationToken cancellationToken = default)
         {
             if (_logger.IsEnabled(LogLevel.Debug))
@@ -237,6 +270,9 @@ namespace Mauren.Discord.Infrastructure.Hosting
         }
     }
 
+    /// <summary>
+    /// Observes <see cref="BotOptions"/> changes and forwards non-empty bot tokens to a channel.
+    /// </summary>
     internal sealed class TokenObserver : IObserver<BotOptions>
     {
         /// <summary>
@@ -249,6 +285,11 @@ namespace Mauren.Discord.Infrastructure.Hosting
         /// </summary>
         private readonly ChannelWriter<String> _channelWriter;
 
+        /// <summary>
+        /// Initializes a new instance of <see cref="TokenObserver"/>.
+        /// </summary>
+        /// <param name="logger">The logger instance.</param>
+        /// <param name="channelWriter">The channel writer for observed tokens.</param>
         public TokenObserver(ILogger logger, ChannelWriter<String> channelWriter)
         {
             _logger = logger;

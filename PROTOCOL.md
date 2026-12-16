@@ -18,7 +18,7 @@ When the human references any item ID (for example, *"Let's work through `BUG-01
    - Keep `System.*` `using` directives sorted first.
    - Use `ConfigureAwait(false)` on library `await` calls where appropriate.
    - Maintain clear XML documentation (`<summary>`, `<param>`, `<returns>`) on public contracts and services.
-   - Respect plugin isolation invariants: `ModuleRepository<TContract>` is the sole owner of `InteractionService` modules; do not forward raw mutable host singletons into plugin containers (see [`SPEC.md`](SPEC.md)).
+   - Respect plugin isolation invariants: `ModuleRepository<TContract>` is the sole owner of `InteractionService` modules; do not forward raw mutable host singletons into plugin containers (see [`INTERFACE.md`](INTERFACE.md)).
 
 ---
 

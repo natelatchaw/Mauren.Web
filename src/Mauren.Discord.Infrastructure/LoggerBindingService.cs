@@ -12,19 +12,58 @@ using System.Threading.Tasks;
 
 namespace Mauren.Discord.Infrastructure
 {
+    /// <summary>
+    /// Binds Discord.Net and LibDave log events to <see cref="ILogger"/> instances.
+    /// </summary>
     internal class LoggingBinderService : BackgroundService
     {
+        /// <summary>
+        /// The Discord socket client whose log events are forwarded.
+        /// </summary>
         private readonly DiscordSocketClient _client;
+
+        /// <summary>
+        /// The Discord command service whose log events are forwarded.
+        /// </summary>
         private readonly CommandService _commands;
+
+        /// <summary>
+        /// The Discord interaction service whose log events are forwarded.
+        /// </summary>
         private readonly InteractionService _interactions;
 
+        /// <summary>
+        /// Logger instance for <see cref="DiscordSocketClient"/> messages.
+        /// </summary>
         private readonly ILogger _clientLogger;
+
+        /// <summary>
+        /// Logger instance for <see cref="CommandService"/> messages.
+        /// </summary>
         private readonly ILogger _commandLogger;
+
+        /// <summary>
+        /// Logger instance for <see cref="InteractionService"/> messages.
+        /// </summary>
         private readonly ILogger _interactionsLogger;
+
+        /// <summary>
+        /// Logger instance for LibDave native log sink messages.
+        /// </summary>
         private readonly ILogger _daveLogger;
 
+        /// <summary>
+        /// Completion source used to keep the background service alive until cancellation.
+        /// </summary>
         private readonly TaskCompletionSource<Object> _taskCompletionSource;
 
+        /// <summary>
+        /// Initializes a new instance of <see cref="LoggingBinderService"/> and binds the LibDave log sink.
+        /// </summary>
+        /// <param name="loggerFactory">The factory used to create category loggers.</param>
+        /// <param name="client">The Discord socket client.</param>
+        /// <param name="commands">The Discord command service.</param>
+        /// <param name="interactions">The Discord interaction service.</param>
         public LoggingBinderService(ILoggerFactory loggerFactory, DiscordSocketClient client,
             CommandService commands, InteractionService interactions)
         {
@@ -77,6 +116,11 @@ namespace Mauren.Discord.Infrastructure
             _interactions.Log -= OnInteractionLog;
         }
 
+        /// <summary>
+        /// Forwards log messages from <see cref="DiscordSocketClient"/> to the client logger.
+        /// </summary>
+        /// <param name="value">The Discord log message.</param>
+        /// <returns>A completed <see cref="Task"/>.</returns>
         private Task OnClientLog(LogMessage value)
         {
             // Convert log level
@@ -99,6 +143,11 @@ namespace Mauren.Discord.Infrastructure
             return Task.CompletedTask;
         }
 
+        /// <summary>
+        /// Forwards log messages from <see cref="CommandService"/> to the command logger.
+        /// </summary>
+        /// <param name="value">The Discord log message.</param>
+        /// <returns>A completed <see cref="Task"/>.</returns>
         private Task OnCommandLog(LogMessage value)
         {
             // Convert log level
@@ -121,6 +170,11 @@ namespace Mauren.Discord.Infrastructure
             return Task.CompletedTask;
         }
 
+        /// <summary>
+        /// Forwards log messages from <see cref="InteractionService"/> to the interactions logger.
+        /// </summary>
+        /// <param name="value">The Discord log message.</param>
+        /// <returns>A completed <see cref="Task"/>.</returns>
         private Task OnInteractionLog(LogMessage value)
         {
             // Convert log level
@@ -147,8 +201,16 @@ namespace Mauren.Discord.Infrastructure
 
 namespace Discord
 {
+    /// <summary>
+    /// Extension methods for converting Discord <see cref="LogSeverity"/> values to <see cref="LogLevel"/>.
+    /// </summary>
     public static class LogMessageExtensions
     {
+        /// <summary>
+        /// Converts a Discord <see cref="LogSeverity"/> to the corresponding <see cref="LogLevel"/>.
+        /// </summary>
+        /// <param name="severity">The Discord log severity.</param>
+        /// <returns>The equivalent <see cref="LogLevel"/>.</returns>
         public static LogLevel Convert(this LogSeverity severity) => severity switch
         {
             Discord.LogSeverity.Critical => LogLevel.Critical,

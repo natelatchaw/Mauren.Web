@@ -10,11 +10,6 @@ namespace Mauren.Discord.Application.Abstractions.Validation
     public class ValidationException : AggregateException
     {
         /// <summary>
-        /// The collection of errors represented by this exception.
-        /// </summary>
-        public IEnumerable<ValidationError> Errors { get; }
-
-        /// <summary>
         /// Constructs a new <see cref="Exception"/> from the provided collection 
         /// of <see cref="ValidationError"/>s.
         /// </summary>
@@ -26,6 +21,11 @@ namespace Mauren.Discord.Application.Abstractions.Validation
         {
             Errors = errors;
         }
+
+        /// <summary>
+        /// The collection of errors represented by this exception.
+        /// </summary>
+        public IEnumerable<ValidationError> Errors { get; }
 
         /// <summary>
         /// Converts a collection of <see cref="ValidationError"/>s to 

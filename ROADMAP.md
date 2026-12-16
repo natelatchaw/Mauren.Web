@@ -2,9 +2,9 @@
 
 > **Repository Baseline (as of audit)**
 > - **Branch:** `master`
-> - **Version:** `0.1.0` *(active release target)* | **Runtime / TFM:** `net11.0` (Blazor SSR + Enhanced Navigation, `Discord.Net 3.20.2`, `Mauren.Extensions.Plugins 0.3.1`, Linux Docker / Unraid) | **Build:** `0 Error(s), 10 Warning(s)` | **Tests:** `0` (`test/` directory is empty)
+> - **Version:** `0.1.0` *(active release target)* | **Runtime / TFM:** `net11.0` (Blazor SSR + Enhanced Navigation, `Discord.Net 3.20.2`, `Mauren.Extensions.Plugins 0.3.1`, Linux Docker / Unraid) | **Build:** `0 Error(s), 10 Warning(s)` | **Tests:** `8` (`test/Mauren.Discord.Infrastructure.Tests/`)
 > - **Projects / Modules:** `Mauren.Discord.Core`, `Mauren.Discord.Application`, `Mauren.Discord.Infrastructure`, `Mauren.Discord.UI`, `Mauren.Web`
-> - **Companion Spec:** Plugin authoring contracts live in [`SPEC.md`](SPEC.md).
+> - **Companion Spec:** Plugin authoring contracts live in [`INTERFACE.md`](INTERFACE.md).
 >
 > **Versioned Roadmaps Convention:** Root `ROADMAP.md` tracks the active release. No past archives or upcoming `docs/roadmaps/v*.md` files exist yet. On release, archive this file to `docs/roadmaps/v{X.Y.Z}.md` and promote the next release roadmap to `ROADMAP.md`.
 
@@ -19,7 +19,7 @@
 Work in this order to resolve the production `50035` command sync incident first, avoid reworking code twice, and unlock scoped DI before authorization:
 
 1. [ ] **Phase 1 — P0 Command Sync & Plugin Lifecycle Safety:**
-   - [ ] `BUG-01` *(root — `ModuleRepository` pre-flight validation & incident diagnostics)*
+   - [x] `BUG-01` *(root — `ModuleRepository` pre-flight validation & incident diagnostics)*
    - [ ] `CONC-01` ← `BUG-01` *(serialize `ModuleRepository`, filter nested `[Group]` submodules, rollback & orphan sweep)*
    - [ ] `BUG-08` ← `BUG-01` *(modal ambiguity detection)*
    - [ ] `BUG-02` *(root — `PluginRepository` string keying, `.deps.json` via `ScanAsync`, 0-plugin error)*
@@ -40,7 +40,7 @@ Work in this order to resolve the production `50035` command sync incident first
    - [ ] `FEAT-03` ← `FEAT-02` *(remote Discord inspection & duplicate remediation workflows)*
    - [ ] `PERF-01` *(root — consolidate `GetGuildsQuery` & eliminate N+1 `GetUsersAsync()`)*
    - [ ] `FEAT-04` ← `FEAT-03`, `PERF-01` *(plugin-grouped UI at `/discord/plugins/commands`)*
-   - [ ] `ARCH-01` ← `BUG-01` *(external plugin audit & `SPEC.md` update)*
+   - [ ] `ARCH-01` ← `BUG-01` *(external plugin audit & `INTERFACE.md` update)*
 4. [ ] **Phase 4 — P1 Admin Area & OIDC RBAC:**
    - [ ] `BUG-04` *(root — fail-closed `Policies.Administrator` & OIDC role mapping)*
    - [ ] `FEAT-05` ← `BUG-03`, `BUG-04` *(`/admin/*` migration, 3-layer defense-in-depth auth, user-scoped main site)*
@@ -65,7 +65,7 @@ flowchart TD
     classDef optional fill:#2d2638,stroke:#a78bfa,color:#f3e8ff,stroke-dasharray: 4 3
 
     subgraph P1["Phase 1 — P0 Command Sync & Plugin Lifecycle"]
-        BUG01["BUG-01: Pre-flight duplicate validation"]:::todo
+        BUG01["BUG-01: Pre-flight duplicate validation"]:::done
         CONC01["CONC-01: ModuleRepository lock & rollback"]:::todo
         BUG08["BUG-08: Modal ambiguity guard"]:::todo
         BUG02["BUG-02: PluginRepository keying & ScanAsync"]:::todo
@@ -166,7 +166,7 @@ flowchart TD
 
 | ID | Priority | Status | Depends On | Area / Package | Summary |
 | :--- | :---: | :---: | :--- | :--- | :--- |
-| `BUG-01` | **P0** | [ ] | — | `Core` / `Application` / `Infrastructure` | Fix `50035` duplicate command sync with domain models, pre-flight validation & audit logging |
+| `BUG-01` | **P0** | [x] | — | `Core` / `Application` / `Infrastructure` | Fix `50035` duplicate command sync with domain models, pre-flight validation & audit logging |
 | `BUG-02` | **P0** | [ ] | — | `Infrastructure` | Fix `PluginRepository` `IFileInfo` reference keying, `.deps.json` probing & silent 0-plugin loads |
 | `BUG-03` | **P1** | [ ] | — | `Application` | Fix `IDispatcher` captive dependency (`AddSingleton` → `AddScoped`) & unused `_logger` |
 | `BUG-04` | **P1** | [ ] | — | `Web` | Fix omitted `Policies.Administrator` throwing when `OIDC_ADMIN_ROLES` is empty |
@@ -180,7 +180,7 @@ flowchart TD
 | `CONC-04` | **P0** | [ ] | `CONC-02`, `CONC-03` | `Application` | Deduplicate / atomically upgrade duplicate plugin archives & clean up invalid `.zip` uploads |
 | `CONC-05` | **P1** | [ ] | — | `Infrastructure` | Unsubscribe singleton events in `InteractionHandler` & `BotWorker` on shutdown |
 | `CONC-06` | **P1** | [ ] | `CONC-05` | `Infrastructure` | Stop passing already-cancelled `stoppingToken` into `BotWorker.StopClientAsync` |
-| `ARCH-01` | **P1** | [ ] | `BUG-01` | `SPEC.md` / External Plugins | Audit plugins for legacy `AddModulesAsync` calls & forbid direct mutation in `SPEC.md` |
+| `ARCH-01` | **P1** | [ ] | `BUG-01` | `INTERFACE.md` / External Plugins | Audit plugins for legacy `AddModulesAsync` calls & forbid direct mutation in `INTERFACE.md` |
 | `ARCH-02` | **P2** | [ ] | `BUG-06` | `Application` / `UI` | Make `Result` immutable & unify `Result` vs. `ValidationException` error channel |
 | `ARCH-03` | **P2** | [ ] | `CONC-06` | `Infrastructure` | Extract shared reactive options worker helper from `BotWorker` & `PluginWorker` |
 | `ARCH-04` | **P2** | [ ] | `CONC-06` | `Infrastructure` | Simplify `BotWorkerController.SendCommandAsync` from `ValueTask<ValueTuple>` to `ValueTask` |
@@ -195,7 +195,7 @@ flowchart TD
 | `FEAT-04` | **P1** | [ ] | `FEAT-03`, `PERF-01` | `UI` | Nested plugin-grouped command management UI at `/discord/plugins/commands` |
 | `FEAT-05` | **P1** | [ ] | `BUG-03`, `BUG-04` | `Web` / `UI` / `Application` | Migrate admin area to `/admin/*`, enforce 3-layer OIDC RBAC & build user-scoped main site |
 | `FEAT-06` | **P1** | [ ] | `DEVX-01` | `Web` | Add anonymous `GET /healthz` endpoint for container health monitoring |
-| `FEAT-07` | **P2** | [ ] | `ARCH-01` | `Web` / `SPEC.md` | *(Optional)* Narrow `IPluginInteractionExecutor` facade for unrouted plugin interactions |
+| `FEAT-07` | **P2** | [ ] | `ARCH-01` | `Web` / `INTERFACE.md` | *(Optional)* Narrow `IPluginInteractionExecutor` facade for unrouted plugin interactions |
 | `TEST-01` | **P2** | [ ] | `CONC-01`, `CONC-04`, `BUG-03`, `BUG-08`, `ARCH-02`, `FEAT-04`, `FEAT-05` | `Test` | Create `test/Mauren.Discord.Infrastructure.Tests/` covering Phases 1–6 invariants |
 | `DEVX-01` | **P1** | [ ] | — | Docker / Git | Ensure `Content/data.json` is excluded & simplify `Dockerfile` config copy |
 | `DEVX-02` | **P2** | [ ] | `ARCH-08` | `UI` / `Web` | Standardize `Mauren.Discord.UI.csproj` (`ImplicitUsings`, `wwwroot`) & add SRI hash in `App.razor` |
@@ -204,7 +204,7 @@ flowchart TD
 
 ## 1. Bugs & Correctness Defects
 
-### [ ] `BUG-01` (`P0`) — Fix `50035: APPLICATION_COMMANDS_DUPLICATE_NAME` with Pre-Flight Validation & Diagnostics
+### [x] `BUG-01` (`P0`) — Fix `50035: APPLICATION_COMMANDS_DUPLICATE_NAME` with Pre-Flight Validation & Diagnostics
 - **Files & Symbols:**
   - `src/Mauren.Discord.Core/CommandMetadata.cs` *(create)*
   - `src/Mauren.Discord.Application/Abstractions/Modules/IModuleRepository.cs` (`GetLoadedCommandsAsync`, `ValidateCommandsAsync`)
@@ -356,7 +356,7 @@ flowchart TD
   - No uniqueness check prevents two copies of the same entry assembly name from loading side-by-side.
 - **Architectural Design Direction & Learning Topics:**
   - Guard lifecycle methods with a `SemaphoreSlim`.
-  - Track active entry assembly names (`Path.GetFileNameWithoutExtension` / `EntryAssembly.GetName().Name`); on startup prefer the canonical complete/newest folder and warn on skipped duplicates (`SPEC.md` Section 3.2).
+  - Track active entry assembly names (`Path.GetFileNameWithoutExtension` / `EntryAssembly.GetName().Name`); on startup prefer the canonical complete/newest folder and warn on skipped duplicates (`INTERFACE.md` Section 3.2).
 - **Acceptance Criteria:**
   - Concurrent startup scan and upload/remove never duplicate `_registry` entries.
   - Duplicate plugin folders with the same entry assembly name load only once with a warning.
@@ -411,18 +411,18 @@ flowchart TD
 
 ## 3. Architecture, Project Structure, Namespacing & API Consistency
 
-### [ ] `ARCH-01` (`P1`) — Audit External Plugins & Update `SPEC.md` Contract
+### [ ] `ARCH-01` (`P1`) — Audit External Plugins & Update `INTERFACE.md` Contract
 - **Files & Symbols:**
-  - `SPEC.md` (Sections 4.3, 6.1, 6.4, 13)
+  - `INTERFACE.md` (Sections 4.3, 6.1, 6.4, 13)
   - External plugin repos (e.g., `Plugin.Audio`)
 - **Problem / Current Behavior:**
   - Legacy self-registration services (e.g., `Plugin.Audio.PluginRegistrationService` calling `InteractionService.AddModulesAsync`) conflict with host-owned registration.
 - **Architectural Design Direction & Learning Topics:**
   - Remove legacy self-registration hosted services from external plugins and verify `<ExcludeAssets>runtime</ExcludeAssets>` on `Discord.Net` and `Microsoft.Extensions.*`.
-  - Explicitly forbid calling `InteractionService.AddModuleAsync`, `AddModulesAsync`, `RemoveModuleAsync`, or `RegisterCommands*` in `SPEC.md`.
+  - Explicitly forbid calling `InteractionService.AddModuleAsync`, `AddModulesAsync`, `RemoveModuleAsync`, or `RegisterCommands*` in `INTERFACE.md`.
 - **Acceptance Criteria:**
   - No deployed plugin mutates `InteractionService` directly.
-  - `SPEC.md` documents the prohibition explicitly.
+  - `INTERFACE.md` documents the prohibition explicitly.
 
 ### [ ] `ARCH-02` (`P2`) — Make `Result` Immutable & Unify Validation Error Channel
 - **Files & Symbols:**
@@ -592,7 +592,7 @@ flowchart TD
   - Migrate `Routes.Root` from `/discord` → `/admin` (100 MB upload middleware follows `Routes.Plugins.Upload` automatically; optionally redirect legacy `/discord/{**rest}`).
   - **3-layer defense-in-depth:** (1) `<AuthorizeRouteView>` in `Routes.razor`, (2) `@attribute [Authorize(Policy = Policies.Administrator)]` in admin feature `_Imports.razor`, (3) `AuthorizationPipelineBehavior` inside CQRS dispatcher (requires `BUG-03`).
   - Split `MainLayout.razor` vs. `AdminLayout.razor` + `AdminNavMenu.razor`; wrap Admin link in `<AuthorizeView Policy="@Policies.Administrator">`.
-  - Replace `/` redirect with user-facing `Home.razor` and `/account`; optionally extend `PluginPageManifest` (`PluginMetadata.cs` & `SPEC.md` Section 8.4) with `Policy`.
+  - Replace `/` redirect with user-facing `Home.razor` and `/account`; optionally extend `PluginPageManifest` (`PluginMetadata.cs` & `INTERFACE.md` Section 8.4) with `Policy`.
 - **Acceptance Criteria:**
   - Anonymous users see no Admin link and are challenged to OIDC login on `/admin/*`.
   - Signed-in non-admins never receive the Admin link in HTML and receive `403` / `/access-denied` on `/admin/*` or admin commands.
@@ -606,9 +606,9 @@ flowchart TD
   - `GET /healthz` responds anonymously without redirecting to OIDC login.
 
 ### [ ] `FEAT-07` (`P2`) — Narrow `IPluginInteractionExecutor` Facade *(Optional Follow-Up)*
-- **Target Package:** `Mauren.Web`, `SPEC.md`
+- **Target Package:** `Mauren.Web`, `INTERFACE.md`
 - **Goal:**
-  - If plugins need `ExecuteCommandAsync` for unrouted interactions (buttons/select menus/autocomplete per `SPEC.md` Section 6.2), expose a host-owned `IPluginInteractionExecutor` without exposing `AddModuleAsync` / `AddModulesAsync` / `RegisterCommands*`.
+  - If plugins need `ExecuteCommandAsync` for unrouted interactions (buttons/select menus/autocomplete per `INTERFACE.md` Section 6.2), expose a host-owned `IPluginInteractionExecutor` without exposing `AddModuleAsync` / `AddModulesAsync` / `RegisterCommands*`.
 - **Acceptance Criteria:**
   - Plugins can execute unrouted interactions without access to `InteractionService` registration APIs.
 
@@ -618,9 +618,9 @@ flowchart TD
 
 ### [ ] `TEST-01` (`P2`) — Automated Regression Test Suite (`test/Mauren.Discord.Infrastructure.Tests/`)
 - **Files & Symbols:**
-  - `test/Mauren.Discord.Infrastructure.Tests/Mauren.Discord.Infrastructure.Tests.csproj` *(create & add to `Mauren.Web.slnx`)*
+  - `test/Mauren.Discord.Infrastructure.Tests/Mauren.Discord.Infrastructure.Tests.csproj` *(created & added to `Mauren.Web.slnx`; `BUG-01` tests in `Modules/ModuleRepositoryTests.cs` passing)*
 - **Problem / Current Behavior:**
-  - `test/` is completely empty with zero automated tests guarding command sync, plugin lifecycle, or authorization invariants.
+  - `test/` now contains `BUG-01` unit tests (`ModuleRepositoryTests`), with the remaining 4 areas still pending automated tests.
 - **Architectural Design Direction & Learning Topics:**
   - Cover:
     1. **`ModuleRepository`:** pre-flight duplicate rejection; rogue `AddModulesAsync` detection, reconciliation & unload cleanup; nested `[Group]` filtering; atomic rollback; `SemaphoreSlim` concurrency.

@@ -6,6 +6,9 @@ using System.Threading.Tasks;
 
 namespace Mauren.Discord.Application.Features.Connection
 {
+    /// <summary>
+    /// View model representing metadata for a connected Discord guild.
+    /// </summary>
     public class GuildMetadataViewModel
     {
         /// <summary>
@@ -29,8 +32,16 @@ namespace Mauren.Discord.Application.Features.Connection
         public Int32 MemberCount { get; init; }
     }
 
+    /// <summary>
+    /// Extension methods for projecting <see cref="IGuild"/> instances to view models.
+    /// </summary>
     public static class GuildMetadataViewModelExtensions
     {
+        /// <summary>
+        /// Projects an <see cref="IGuild"/> into a <see cref="GuildMetadataViewModel"/>.
+        /// </summary>
+        /// <param name="guild">The guild to project.</param>
+        /// <returns>A task containing the projected <see cref="GuildMetadataViewModel"/>.</returns>
         public static async Task<GuildMetadataViewModel> AsViewModel(this IGuild guild)
         {
             IReadOnlyCollection<IGuildUser> users = await guild.GetUsersAsync();

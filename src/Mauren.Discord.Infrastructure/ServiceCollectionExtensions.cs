@@ -4,9 +4,11 @@ using Discord.Interactions;
 using Discord.Net;
 using Discord.WebSocket;
 using Mauren.Discord.Application.Abstractions;
+using Mauren.Discord.Application.Abstractions.Plugins;
 using Mauren.Discord.Application.Features.Configuration;
 using Mauren.Discord.Infrastructure;
 using Mauren.Discord.Infrastructure.DependencyInjection;
+using Mauren.Discord.Infrastructure.Plugins;
 using Microsoft.Extensions.Configuration;
 using RunMode = Discord.Interactions.RunMode;
 
@@ -36,6 +38,8 @@ namespace Microsoft.Extensions.DependencyInjection
         {
             // Add the options provider service and add bot options
             services.AddOptionsProvider<BotOptions>(configuration, "Content/data.json");
+            // Add the manifest parser
+            services.AddSingleton<IManifestParser, JsonManifestParser>();
             // Add the bot worker
             services.AddBotWorker();
             // Add the plugin worker

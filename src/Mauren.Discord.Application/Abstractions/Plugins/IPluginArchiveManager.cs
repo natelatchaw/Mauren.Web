@@ -7,6 +7,9 @@ using System.Threading.Tasks;
 
 namespace Mauren.Discord.Application.Abstractions.Plugins
 {
+    /// <summary>
+    /// Manages the extraction and deletion of plugin archives on disk.
+    /// </summary>
     public interface IPluginArchiveManager
     {
         /// <summary>
@@ -32,6 +35,7 @@ namespace Mauren.Discord.Application.Abstractions.Plugins
         /// </summary>
         /// 
         /// <param name="subpath">
+        /// The relative subpath of the plugin directory to delete.
         /// </param>
         /// 
         /// <param name="cancellationToken">
@@ -39,6 +43,7 @@ namespace Mauren.Discord.Application.Abstractions.Plugins
         /// </param>
         /// 
         /// <returns>
+        /// A <see cref="Task"/> that represents the asynchronous delete operation.
         /// </returns>
         Task DeleteArchiveAsync(String subpath, CancellationToken cancellationToken = default);
     }

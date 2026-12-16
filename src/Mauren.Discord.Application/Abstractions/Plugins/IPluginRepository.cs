@@ -72,7 +72,7 @@ namespace Mauren.Discord.Application.Abstractions.Plugins
         Task UnloadAllAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Retrieves the <see cref="PluginMetadata"/> (such as the parsed manifest and icon) for a specific loaded plugin.
+        /// Retrieves the <see cref="PluginManifest"/> (such as the parsed manifest and icon) for a specific loaded plugin.
         /// </summary>
         /// 
         /// <param name="pluginId">
@@ -91,10 +91,10 @@ namespace Mauren.Discord.Application.Abstractions.Plugins
         /// <exception cref="InvalidOperationException">
         /// Thrown when the provided plugin identifier cannot be found in the repository's registry.
         /// </exception>
-        Task<PluginMetadata> GetMetadata(String pluginId, CancellationToken cancellationToken = default);
+        Task<PluginManifest> GetMetadata(String pluginId, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Retrieves the <see cref="PluginMetadata"/> (such as the parsed manifest and icon) 
+        /// Retrieves the <see cref="PluginManifest"/> (such as the parsed manifest and icon) 
         /// for all plugins currently loaded and tracked within the repository's internal registry.
         /// </summary>
         /// 
@@ -106,7 +106,7 @@ namespace Mauren.Discord.Application.Abstractions.Plugins
         /// A <see cref="Task{TResult}"/> representing the asynchronous operation, 
         /// containing an enumerable collection of metadata for all active plugins.
         /// </returns>
-        Task<IEnumerable<PluginMetadata>> GetAllMetadata(CancellationToken cancellationToken = default);
+        Task<IEnumerable<PluginManifest>> GetAllMetadata(CancellationToken cancellationToken = default);
     }
 
     /// <summary>

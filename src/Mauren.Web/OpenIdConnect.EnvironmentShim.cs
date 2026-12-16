@@ -187,6 +187,12 @@ namespace Mauren.Web
             return services;
         }
 
+        /// <summary>
+        /// Attempts to read a non-whitespace trimmed environment variable value.
+        /// </summary>
+        /// <param name="name">The environment variable name.</param>
+        /// <param name="value">When this method returns <c>true</c>, contains the trimmed value; otherwise, <see cref="String.Empty"/>.</param>
+        /// <returns><c>true</c> if the environment variable is set and non-whitespace; otherwise, <c>false</c>.</returns>
         private static Boolean TryGetEnv(String name, out String value)
         {
             String? raw = Environment.GetEnvironmentVariable(name);
@@ -200,6 +206,12 @@ namespace Mauren.Web
             return false;
         }
 
+        /// <summary>
+        /// Attempts to read and parse a boolean environment variable value.
+        /// </summary>
+        /// <param name="name">The environment variable name.</param>
+        /// <param name="value">When this method returns <c>true</c>, contains the parsed boolean value; otherwise, <c>false</c>.</param>
+        /// <returns><c>true</c> if the environment variable is set and parses as a <see cref="Boolean"/>; otherwise, <c>false</c>.</returns>
         private static Boolean TryGetBoolEnv(String name, out Boolean value)
         {
             if (TryGetEnv(name, out String raw) && Boolean.TryParse(raw, out value))
@@ -209,6 +221,12 @@ namespace Mauren.Web
             return false;
         }
 
+        /// <summary>
+        /// Attempts to read and split a comma-separated environment variable value into non-empty trimmed entries.
+        /// </summary>
+        /// <param name="name">The environment variable name.</param>
+        /// <param name="values">When this method returns <c>true</c>, contains the parsed entries; otherwise, an empty array.</param>
+        /// <returns><c>true</c> if the environment variable is set and contains at least one entry; otherwise, <c>false</c>.</returns>
         private static Boolean TryGetListEnv(String name, out String[] values)
         {
             if (TryGetEnv(name, out String raw))
@@ -225,6 +243,11 @@ namespace Mauren.Web
             return false;
         }
 
+        /// <summary>
+        /// Normalizes a path string into a <see cref="PathString"/> with a leading slash.
+        /// </summary>
+        /// <param name="path">The raw path string.</param>
+        /// <returns>A <see cref="PathString"/> guaranteed to start with <c>/</c>.</returns>
         private static PathString NormalizePath(String path) =>
             path.StartsWith('/') ? new PathString(path) : new PathString($"/{path}");
     }

@@ -39,6 +39,9 @@ namespace Mauren.Discord.Application.Features.Plugins
         }
     }
 
+    /// <summary>
+    /// Represents the configured plugin directory location.
+    /// </summary>
     public class LocationInformation
     {
         /// <summary>

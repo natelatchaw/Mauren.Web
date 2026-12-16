@@ -14,8 +14,15 @@ namespace Mauren.Discord.Application.Features.Configuration
     /// <inheritdoc/>
     public class SetBotWorkerStatusCommandHandler : ICommandHandler<SetBotWorkerStatusCommand, Result>
     {
+        /// <summary>
+        /// The controller used to send status commands to the bot worker.
+        /// </summary>
         private readonly IBotWorkerController<IBotWorker> _controller;
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="SetBotWorkerStatusCommandHandler"/> class.
+        /// </summary>
+        /// <param name="controller">The bot worker controller.</param>
         public SetBotWorkerStatusCommandHandler(IBotWorkerController<IBotWorker> controller)
         {
             _controller = controller;

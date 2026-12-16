@@ -9,18 +9,34 @@ namespace Mauren.Discord.Infrastructure.Plugins
     /// <inheritdoc/>
     internal class PluginFileProviderFactory : IPluginFileProviderFactory
     {
+        /// <summary>
+        /// Options provider supplying the configured plugin directory path.
+        /// </summary>
         private readonly IOptionsProvider<BotOptions> _optionsProvider;
-        private String? ExistingPath { get; set; }
-        private IFileProvider? ExistingProvider { get; set; }
+
         /// <summary>
         /// A lock object for thread safety.
         /// </summary>
         private readonly Object _lock = new();
 
+        /// <summary>
+        /// Initializes a new instance of <see cref="PluginFileProviderFactory"/>.
+        /// </summary>
+        /// <param name="optionsProvider">The bot options provider.</param>
         public PluginFileProviderFactory(IOptionsProvider<BotOptions> optionsProvider)
         {
             _optionsProvider = optionsProvider;
         }
+
+        /// <summary>
+        /// Gets or sets the normalized directory path associated with <see cref="ExistingProvider"/>.
+        /// </summary>
+        private String? ExistingPath { get; set; }
+
+        /// <summary>
+        /// Gets or sets the cached <see cref="IFileProvider"/> instance for <see cref="ExistingPath"/>.
+        /// </summary>
+        private IFileProvider? ExistingProvider { get; set; }
 
         /// <inheritdoc/>
         IFileProvider IPluginFileProviderFactory.GetProvider()

@@ -13,9 +13,21 @@ namespace Mauren.Discord.Infrastructure.Plugins
     /// <inheritdoc/>
     internal class PluginArchiveManager : IPluginArchiveManager
     {
+        /// <summary>
+        /// Logger instance for plugin archive operations.
+        /// </summary>
         private readonly ILogger<PluginArchiveManager> _logger;
+
+        /// <summary>
+        /// Options provider supplying the configured plugin directory path.
+        /// </summary>
         private readonly IOptionsProvider<BotOptions> _optionsProvider;
 
+        /// <summary>
+        /// Initializes a new instance of <see cref="PluginArchiveManager"/>.
+        /// </summary>
+        /// <param name="logger">The logger instance.</param>
+        /// <param name="optionsProvider">The bot options provider.</param>
         public PluginArchiveManager(ILogger<PluginArchiveManager> logger, IOptionsProvider<BotOptions> optionsProvider)
         {
             _logger = logger;

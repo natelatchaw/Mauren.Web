@@ -8,6 +8,12 @@ namespace Microsoft.Extensions.DependencyInjection
     /// </summary>
     internal static class InteractionHandlerServiceCollectionExtensions
     {
+        /// <summary>
+        /// Registers the interaction handler, command error handler, and its configuration options.
+        /// </summary>
+        /// <param name="services">The <see cref="IServiceCollection"/> to add services to.</param>
+        /// <param name="configuration">The application configuration manager.</param>
+        /// <returns>The same <see cref="IServiceCollection"/> instance for chaining.</returns>
         public static IServiceCollection AddInteractionHandler(this IServiceCollection services, IConfigurationManager configuration)
         {
             services.Configure<InteractionCommandErrorHandlerOptions>(configuration.GetSection("InteractionCommandErrorHandler"));

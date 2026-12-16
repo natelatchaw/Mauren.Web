@@ -2,6 +2,9 @@
 
 namespace System
 {
+    /// <summary>
+    /// Extension methods for <see cref="AppDomain"/>.
+    /// </summary>
     public static class AppDomainExtensions
     {
         /// <summary>

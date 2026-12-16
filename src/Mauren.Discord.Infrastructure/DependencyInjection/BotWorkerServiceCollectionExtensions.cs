@@ -13,10 +13,10 @@ namespace Mauren.Discord.Infrastructure.DependencyInjection
     internal static class BotWorkerServiceCollectionExtensions
     {
         /// <summary>
-        /// Adds
+        /// Registers <see cref="BotWorker"/> and its <see cref="IBotWorkerController{TBotWorker}"/> in the service collection.
         /// </summary>
-        /// <param name="services"></param>
-        /// <returns></returns>
+        /// <param name="services">The <see cref="IServiceCollection"/> to add services to.</param>
+        /// <returns>The same <see cref="IServiceCollection"/> instance for chaining.</returns>
         internal static IServiceCollection AddBotWorker(this IServiceCollection services)
         {
             // Add the bot worker controller as a singleton service

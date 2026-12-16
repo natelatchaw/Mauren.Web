@@ -1,8 +1,8 @@
-# Mauren.Web — Plugin Specification
+# Mauren.Web — Plugin Interface Specification
 
-> **Document Scope:** This specification is completely self-contained and is designed to be read by developers and autonomous AI orchestrators with zero prior knowledge of the host application's source code. Reading only this document provides every contract, convention, runtime guarantee, packaging rule, and edge case needed to design, compile, package, and deploy a fully functional plugin for **Mauren.Web**.
+> **Document Scope:** This specification is completely self-contained and is designed to be read by developers and autonomous AI orchestrators with zero prior knowledge of the host application's source code. Reading only this document (alongside [`MANIFEST.md`](MANIFEST.md) for manifest and navigation metadata) provides every contract, convention, runtime guarantee, packaging rule, and edge case needed to design, compile, package, and deploy a fully functional plugin for **Mauren.Web**.
 >
-> **Plugin Engine Baseline:** Targets **Mauren.Web** on **.NET 11 (`net11.0`)** backed by **`Mauren.Extensions.Plugins` `0.3.0`** (`Abstractions`, `Plugins`, `Hosting`, and `Endpoints`, from branch `feat/razor-config-and-clean-unloading` @ `89c9450`).
+> **Specification Baseline:** Targets **Mauren.Web** on **.NET 11 (`net11.0`)** backed by **`Mauren.Extensions.Plugins` `0.3.0`** (`Abstractions`, `Plugins`, `Hosting`, and `Endpoints`, from branch `feat/razor-config-and-clean-unloading` @ `89c9450`).
 
 ---
 
@@ -22,7 +22,7 @@ A plugin **MUST** provide the required entry contract and **MAY** combine any of
 | **Minimal API HTTP Endpoints** | Optional | Convention-based `Startup` class exposing `MapEndpoints(IEndpointRouteBuilder)`, dynamically added/removed in ASP.NET Core routing. |
 | **Blazor Razor Components (Pages & Widgets)** | Optional | Public `@page` (`[RouteAttribute]`) Razor components and/or non-routable child components rendered inside the host's Blazor app (`App.razor`), supporting SSR, Enhanced Navigation, and Interactive Server render modes. |
 | **Static Web Assets & Scoped CSS** | Optional | Browser assets under `wwwroot/` served at `/_content/{AssemblyName}/...` and Razor Class Library CSS isolation bundles. |
-| **UI Metadata & Navigation (`manifest.json`, `icon.png`)** | Optional (Recommended) | Display metadata, cover icon, and `Pages` navigation links shown in the host's **Installed Plugins** UI. |
+| **UI Metadata & Navigation** | Optional (Recommended) | Display metadata, cover icon, and `Pages` navigation links shown in the host's **Installed Plugins** UI. See [`MANIFEST.md`](MANIFEST.md). |
 
 > **No Private Host SDK Required:** Plugins do **not** reference `Mauren.Extensions.Plugins.*` or any private NuGet feed. All plugin contracts use standard public **NuGet.org** packages (`Discord.Net`, `Microsoft.Extensions.*`) and the built-in `Microsoft.AspNetCore.App` framework reference.
 
@@ -38,7 +38,7 @@ A plugin **MUST** provide the required entry contract and **MAY** combine any of
 | **ASP.NET Core / Blazor** | `<FrameworkReference Include="Microsoft.AspNetCore.App" />` | Provided by the host runtime when building Minimal API endpoints, Razor components, or using `[Authorize]`. Never bundle ASP.NET Core shared-framework DLLs in the plugin ZIP. |
 | **Extensions Packages** | `Microsoft.Extensions.*` **`11.0.x`** (host uses `11.0.1`) | `Configuration.Abstractions`, `DependencyInjection.Abstractions`, `FileProviders.Abstractions`, `Hosting.Abstractions`, `Logging.Abstractions`, `Options`. Set `<ExcludeAssets>runtime</ExcludeAssets>` (or rely on `Microsoft.AspNetCore.App` if already referenced). |
 | **Host Web UI Stack** | Blazor Web App, **Bootstrap `5.3.9`** (`data-bs-theme="dark"`), **Bootstrap Icons `1.13.1`** | Loaded globally by the host's `App.razor` alongside `<HeadOutlet />` and `_framework/blazor.web.js`. |
-| **Host OS** | Linux x64 (Docker production) & Windows x64 (local development) | Always use `Path.Combine` and exact case-sensitive filenames (`manifest.json`, `icon.png`, `wwwroot/`). |
+| **Host OS** | Linux x64 (Docker production) & Windows x64 (local development) | Always use `Path.Combine` and exact case-sensitive filenames (`plugin.json`, `icon.png`, `wwwroot/`). |
 | **Archive Format** | `.zip` (`application/zip`), **max 100 MB** (`104,857,600` bytes) | Must be flat at archive root (no enclosing wrapper folder). |
 
 ---
@@ -360,34 +360,9 @@ In `Mauren.Extensions.Plugins.Endpoints` `0.3.0`, Razor component support mirror
 | **Interactive Server (`@rendermode InteractiveServer`)** | Lazily creates one plugin `AsyncServiceScope` per plugin per circuit inside `PluginComponentScopeCache`, shared across all components from that plugin in the same circuit. **Proactively evicted and disposed immediately on plugin unload**, even while the circuit stays open. | Supported when the host enables Interactive Server components (`AddInteractiveServerComponents` / `AddInteractiveServerRenderMode`). Implement `IDisposable` or `IAsyncDisposable` on interactive components that subscribe to timers or plugin singleton events so they clean up cleanly on disconnect or plugin unload. |
 | **Host-Rendered Widgets & Cross-Plugin Child Components** | Looks up the component's owning plugin by `componentType.Assembly` in `PluginComponentRegistry` and binds a composite scope to the active host request or circuit scope. | Non-routable child components rendered inside host pages (e.g., via `<DynamicComponent>`) or inside another plugin's page resolve their own plugin's DI services transparently. |
 
-### 8.4 Exposing Plugin Pages in the Host UI (`manifest.json` `Pages`)
+### 8.4 Exposing Plugin Pages in the Host UI
 
-To have **Mauren.Web** display clickable navigation links to your plugin's Razor pages in the **Pages** dropdown on the **Installed Plugins** tile (`/discord/plugins/installed`), declare them in `manifest.json`:
-
-```json
-{
-  "Name": "Example Plugin",
-  "Description": "Provides example commands and a web dashboard.",
-  "Version": "1.0.0",
-  "Pages": [
-    {
-      "Title": "Dashboard",
-      "Path": "/plugins/example/dashboard",
-      "Icon": "speedometer2"
-    },
-    {
-      "Title": "Settings",
-      "Path": "/plugins/example/settings",
-      "Icon": "sliders"
-    }
-  ]
-}
-```
-
-**Strict Host Validation Rules for `Pages` Entries:**
-- `Title`: Required non-whitespace string (trimmed). Entries with missing/blank `Title` are silently filtered out.
-- `Path`: Required local relative path (trimmed). **MUST start with `/` and MUST NOT start with `//`** (external URLs and protocol-relative URLs are rejected). Must match the `@page` route of your Razor component.
-- `Icon`: Optional Bootstrap Icons name **without** the `bi-` prefix (e.g., `"speedometer2"`, `"music-note-beamed"`, `"gear"`). The host renders `<i class="bi bi-{Icon}"></i>`.
+To have **Mauren.Web** display clickable navigation links to your plugin's `@page` Razor components in the **Pages** dropdown on the **Installed Plugins** tile (`/discord/plugins/installed`), declare them in your plugin manifest. See [`MANIFEST.md`](MANIFEST.md) for the manifest schema, `Pages` entry format, and route validation rules.
 
 ---
 
@@ -463,7 +438,7 @@ Browser static assets (CSS, JavaScript, images, fonts) bundled by a plugin follo
 
   <!-- Copy metadata, icon, and static web assets into build/publish output root -->
   <ItemGroup>
-    <None Update="manifest.json">
+    <None Update="plugin.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>
@@ -518,7 +493,7 @@ If your plugin does **not** expose Minimal API endpoints, Razor components, or s
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="manifest.json">
+    <None Update="plugin.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>
@@ -533,41 +508,13 @@ If your plugin does **not** expose Minimal API endpoints, Razor components, or s
 
 > **Publishing Rule:** Always publish **framework-dependent and RID-agnostic** (`dotnet publish -c Release`). Do **NOT** pass `--self-contained true` or `-r win-x64` (unless targeting a single OS), so multi-platform `runtimes/<rid>/native/` libraries remain intact and the `.zip` stays well under the 100 MB upload limit.
 
-### 10.3 `manifest.json` Schema
+### 10.3 Plugin Manifest & Icon
 
-Place a UTF-8 encoded `manifest.json` at the **root** of the plugin archive. Property names are matched **case-insensitively**.
+Plugin metadata, navigation `Pages` declarations, and optional cover icons (`icon.png`) are specified in [`MANIFEST.md`](MANIFEST.md). Place the manifest file and optional `icon.png` directly at the **root** of the plugin archive.
 
-```json
-{
-  "Name": "Example Plugin",
-  "Description": "Provides example slash commands, modals, APIs, and a dashboard.",
-  "Version": "1.0.0",
-  "Pages": [
-    {
-      "Title": "Dashboard",
-      "Path": "/plugins/example/dashboard",
-      "Icon": "speedometer2"
-    }
-  ]
-}
-```
+### 10.4 `.zip` Archive Layout (CRITICAL)
 
-| Field | JSON Type | C# Type | Required? | Rules & Constraints |
-| :--- | :--- | :--- | :--- | :--- |
-| `Name` | `string` | `string?` | Recommended | Display name in the Web UI. Defaults to `"Not Provided"` if omitted or if `manifest.json` fails to deserialize. |
-| `Description` | `string` | `string?` | Optional | Human-readable summary of the plugin. |
-| `Version` | `string` | `System.Version?` | Recommended | **CRITICAL:** Deserialized directly as `.NET` `System.Version`. **MUST contain 2 to 4 dot-separated non-negative integers** (`"1.0"`, `"1.0.0"`, `"1.2.3.4"`). Single numbers (`"1"`) or SemVer suffixes (`"1.0.0-alpha"`, `"1.0.0+abc"`) **throw a deserialization exception** and discard the entire `manifest.json`! |
-| `Pages` | `array` | `List<PluginPageManifest>` | Optional | Links shown in the **Pages** dropdown on the plugin tile. Each item has `Title` (required non-whitespace), `Path` (required, must start with `/` and NOT `//`), and `Icon` (optional Bootstrap Icon name without `bi-`). |
-
-### 10.4 `icon.png` (Optional)
-
-- **Filename:** Literally **`icon.png`** (lowercase — case-sensitive on Linux) at archive root.
-- **Format:** Must be a genuine **PNG** image (the host embeds raw bytes with `data:image/png;base64,...`).
-- **Recommended Aspect Ratio:** **4:3** (`aspect-ratio: 4/3; object-fit: cover;`).
-
-### 10.5 `.zip` Archive Layout (CRITICAL)
-
-Uploaded `.zip` archives are extracted into `<PluginPath>/<randomSubpath>/` and scanned non-recursively for top-level entry assemblies, `manifest.json`, and `icon.png`. **All top-level plugin files MUST sit directly at the archive root—NEVER inside an enclosing wrapper directory!**
+Uploaded `.zip` archives are extracted into `<PluginPath>/<randomSubpath>/` and scanned non-recursively for top-level entry assemblies, the plugin manifest, and `icon.png`. **All top-level plugin files MUST sit directly at the archive root—NEVER inside an enclosing wrapper directory!**
 
 #### Correct `.zip` Structure (WILL LOAD)
 
@@ -576,7 +523,7 @@ Plugin.Greeter.zip
 ├── Plugin.Greeter.dll              <-- Entry assembly (at ZIP root)
 ├── Plugin.Greeter.deps.json        <-- Dependency manifest (at ZIP root)
 ├── Plugin.Greeter.pdb              <-- Optional debug symbols (loaded by In-Memory/Shadow/Direct)
-├── manifest.json                   <-- Plugin metadata & Pages navigation (at ZIP root)
+├── plugin.json                   <-- Plugin metadata & Pages navigation (at ZIP root)
 ├── icon.png                        <-- Optional PNG cover icon (at ZIP root)
 ├── ThirdPartyDependency.dll        <-- Any plugin-private managed dependencies
 ├── wwwroot/                        <-- Optional static web assets (served at /_content/Plugin.Greeter/...)
@@ -598,10 +545,10 @@ Plugin.Greeter.zip
 └── Plugin.Greeter/                 <-- WRONG: Extra top-level wrapper folder!
     ├── Plugin.Greeter.dll          <-- Missed by non-recursive scanner
     ├── Plugin.Greeter.deps.json
-    └── manifest.json
+    └── plugin.json
 ```
 
-### 10.6 Archive Security & Manual Installation
+### 10.5 Archive Security & Manual Installation
 
 - **Max Upload Size:** `100 MB` (`104,857,600` bytes) on `POST /discord/plugins/upload`.
 - **Zip-Slip Protection:** Any entry resolving outside the target extraction folder is rejected and the temporary folder is deleted.
@@ -640,14 +587,14 @@ The official Linux container (`mcr.microsoft.com/dotnet/aspnet:11.0`) pre-instal
 
 ## 12. Complete Full-Stack Working Example (`Plugin.Greeter`)
 
-Below is a complete, ready-to-compile plugin demonstrating **every** Mauren.Web plugin feature together: Discord slash commands & modals, DI via `Startup`, a clean-unloading `BackgroundService`, Minimal API endpoints, a routable Blazor Razor page (`@page`), a static CSS asset under `wwwroot/`, and `manifest.json` `Pages` integration.
+Below is a complete, ready-to-compile plugin demonstrating **every** Mauren.Web plugin feature together: Discord slash commands & modals, DI via `Startup`, a clean-unloading `BackgroundService`, Minimal API endpoints, a routable Blazor Razor page (`@page`), a static CSS asset under `wwwroot/`, and `plugin.json` `Pages` integration.
 
 ### Directory Layout
 
 ```text
 Plugin.Greeter/
 ├── Plugin.Greeter.csproj
-├── manifest.json
+├── plugin.json
 ├── Startup.cs
 ├── GreeterService.cs
 ├── GreeterWorker.cs
@@ -684,7 +631,7 @@ Plugin.Greeter/
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="manifest.json">
+    <None Update="plugin.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>
@@ -701,22 +648,9 @@ Plugin.Greeter/
 </Project>
 ```
 
-### `manifest.json`
+### Plugin Manifest
 
-```json
-{
-  "Name": "Greeter",
-  "Description": "Full-stack example plugin with Discord interactions, Minimal APIs, Blazor UI, and hosted services.",
-  "Version": "1.0.0",
-  "Pages": [
-    {
-      "Title": "Greeter Dashboard",
-      "Path": "/plugins/greeter/dashboard",
-      "Icon": "chat-heart"
-    }
-  ]
-}
-```
+See [`MANIFEST.md`](MANIFEST.md) for the plugin manifest schema, `Pages` navigation configuration, and `icon.png` requirements.
 
 ### `Startup.cs`
 
@@ -1034,7 +968,6 @@ Before emitting or deploying a plugin `.zip`, verify every applicable item:
 - [ ] **Web routes, auth & antiforgery (if present):** Routes are namespaced (`/plugins/<slug>/...` and `/api/plugins/<slug>/...`); authorization uses `[Authorize]` / host policies (`"Administrator"`, `"User"`); SSR `<form method="post">` includes `<AntiforgeryToken />` and `@formname`; non-browser POST/PUT/DELETE Minimal API endpoints call `.DisableAntiforgery()`.
 - [ ] **Blazor components (if present):** `@page` components are `public`, non-abstract, do not emit `<html>`/`<body>` tags, style cleanly with Bootstrap `5.3.9` dark theme, and implement `IDisposable`/`IAsyncDisposable` if interactive and subscribed to events/timers.
 - [ ] **Static assets (if present):** Placed in `wwwroot/`, copied into `wwwroot/` at the archive root, and referenced via `/_content/{AssemblyName}/...`.
-- [ ] **`manifest.json` valid:** Valid UTF-8 JSON at archive root; `Version` has 2–4 numeric dot-separated segments (e.g., `"1.0.0"`, NO `-alpha`/`-beta` suffixes); `Pages` entries have non-empty `Title`, local `Path` starting with `/` (not `//`), and optional Bootstrap Icon name without `bi-`.
-- [ ] **`icon.png` valid (if present):** Genuine PNG named literally `icon.png` (lowercase) at archive root.
-- [ ] **Flat ZIP root & size:** `<PluginName>.dll`, `<PluginName>.deps.json`, `manifest.json`, `icon.png`, and `wwwroot/` sit directly at archive root (no wrapper folder), published framework-dependent and RID-agnostic, total archive size under **100 MB**.
+- [ ] **Manifest & icon valid (if present):** Follows the schema, version format, route validation, and lowercase naming rules in [`MANIFEST.md`](MANIFEST.md).
+- [ ] **Flat ZIP root & size:** `<PluginName>.dll`, `<PluginName>.deps.json`, `plugin.json`, `icon.png`, and `wwwroot/` sit directly at archive root (no wrapper folder), published framework-dependent and RID-agnostic, total archive size under **100 MB**.
 - [ ] **Persistent storage:** All persistent files/databases are stored under the host's `Content/` directory via injected `IFileProvider`, never inside the plugin's extracted directory.

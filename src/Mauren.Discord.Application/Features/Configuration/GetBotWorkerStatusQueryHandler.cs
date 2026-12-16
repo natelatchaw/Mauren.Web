@@ -9,8 +9,15 @@ namespace Mauren.Discord.Application.Features.Configuration
     /// <inheritdoc/>
     public class GetBotWorkerStatusQueryHandler : IQueryHandler<GetBotWorkerStatusQuery, Result<Boolean>>
     {
+        /// <summary>
+        /// The controller used to query the bot worker status.
+        /// </summary>
         private readonly IBotWorkerController<IBotWorker> _controller;
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="GetBotWorkerStatusQueryHandler"/> class.
+        /// </summary>
+        /// <param name="controller">The bot worker controller.</param>
         public GetBotWorkerStatusQueryHandler(IBotWorkerController<IBotWorker> controller)
         {
             _controller = controller;

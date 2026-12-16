@@ -19,8 +19,16 @@ using Routes = Mauren.Discord.UI.Routes;
 
 namespace Mauren.Web
 {
+    /// <summary>
+    /// Application entry point.
+    /// </summary>
     public class Program
     {
+        /// <summary>
+        /// Builds, configures, and runs the web application host.
+        /// </summary>
+        /// <param name="args">Command-line arguments passed to the application.</param>
+        /// <returns>A <see cref="Task"/> representing the lifetime of the running host.</returns>
         public static async Task Main(String[] args)
         {
             // Create an application builder
@@ -46,6 +54,9 @@ namespace Mauren.Web
         }
     }
 
+    /// <summary>
+    /// Extension methods for configuring services and the request pipeline on the application host.
+    /// </summary>
     public static class ProgramExtensions
     {
         /// <summary>
@@ -179,8 +190,18 @@ namespace Mauren.Web
         }
     }
 
+    /// <summary>
+    /// Extension methods for registering <see cref="IFileProvider"/> services.
+    /// </summary>
     public static class IFileProviderExtensions
     {
+        /// <summary>
+        /// Registers a singleton <see cref="PhysicalFileProvider"/> rooted at the specified <paramref name="subpath"/> under the content root.
+        /// </summary>
+        /// <param name="services">The <see cref="IServiceCollection"/> to register the file provider in.</param>
+        /// <param name="environment">The hosting environment providing the content root path.</param>
+        /// <param name="subpath">The relative subpath under the content root. Defaults to <c>Content</c>.</param>
+        /// <returns>The provided <see cref="IServiceCollection"/> instance for chaining.</returns>
         public static IServiceCollection AddContentFileProvider(this IServiceCollection services, IHostEnvironment environment, String subpath = "Content")
         {
             String contentPath = Path.Combine(environment.ContentRootPath, subpath);

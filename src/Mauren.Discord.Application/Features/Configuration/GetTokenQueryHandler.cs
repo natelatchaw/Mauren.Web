@@ -41,6 +41,9 @@ namespace Mauren.Discord.Application.Features.Configuration
         }
     }
 
+    /// <summary>
+    /// Represents the Discord bot token value and its last-updated timestamp.
+    /// </summary>
     public class TokenInformation
     {
         /// <summary>

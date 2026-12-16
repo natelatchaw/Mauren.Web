@@ -63,15 +63,6 @@ namespace Mauren.Discord.Infrastructure.Configuration
         private readonly SemaphoreSlim _semaphore;
 
         /// <summary>
-        /// Gets the file path of the underlying JSON file where options 
-        /// are persisted.
-        /// </summary>
-        public String Path { get; private set; }
-
-        /// <inheritdoc/>
-        TOptions IOptionsProvider<TOptions>.Current => _optionsMonitor.CurrentValue;
-
-        /// <summary>
         /// Initializes a new instance of the <see cref="OptionsProvider{TOptions}"/>
         /// <see langword="class"/>.
         /// </summary>
@@ -103,6 +94,15 @@ namespace Mauren.Discord.Infrastructure.Configuration
 
             Path = path;
         }
+
+        /// <summary>
+        /// Gets the file path of the underlying JSON file where options 
+        /// are persisted.
+        /// </summary>
+        public String Path { get; private set; }
+
+        /// <inheritdoc/>
+        TOptions IOptionsProvider<TOptions>.Current => _optionsMonitor.CurrentValue;
 
         /// <inheritdoc/>
         async Task IOptionsProvider<TOptions>.UpdateAsync(Action<TOptions> configureOptions, CancellationToken cancellationToken)
@@ -147,6 +147,30 @@ namespace Mauren.Discord.Infrastructure.Configuration
             }
         }
 
+        /// <inheritdoc/>
+        IDisposable IObservable<TOptions>.Subscribe(IObserver<TOptions> observer)
+        {
+            // Subscribe to monitor changes and push to observer
+            IDisposable? disposable = _optionsMonitor.OnChange((TOptions newValue) =>
+            {
+                try
+                {
+                    observer.OnNext(newValue);
+                }
+                catch (Exception exception)
+                {
+                    observer.OnError(exception);
+                }
+            });
+
+            // Return the disposable
+            return disposable switch
+            {
+                IDisposable value => value,
+                _ => throw new InvalidOperationException("Could not get disposable"),
+            }; 
+        }
+
         /// <summary>
         /// Saves the <paramref name="value"/> to the underlying storage provider.
         /// </summary>
@@ -161,7 +185,7 @@ namespace Mauren.Discord.Infrastructure.Configuration
         /// 
         /// <returns>
         /// A <see cref="Task"/> that represents the asynchronous save operation.
-        /// /// </returns>
+        /// </returns>
         /// 
         /// <exception cref="InvalidOperationException"></exception>
         async Task SaveChangesInternalAsync(TOptions value, CancellationToken cancellationToken)
@@ -202,30 +226,6 @@ namespace Mauren.Discord.Infrastructure.Configuration
 
             // Overwrite the physical path with the temporary path atomically
             File.Move(temporaryPath, physicalPath, overwrite: true);
-        }
-
-        /// <inheritdoc/>
-        IDisposable IObservable<TOptions>.Subscribe(IObserver<TOptions> observer)
-        {
-            // Subscribe to monitor changes and push to observer
-            IDisposable? disposable = _optionsMonitor.OnChange((TOptions newValue) =>
-            {
-                try
-                {
-                    observer.OnNext(newValue);
-                }
-                catch (Exception exception)
-                {
-                    observer.OnError(exception);
-                }
-            });
-
-            // Return the disposable
-            return disposable switch
-            {
-                IDisposable value => value,
-                _ => throw new InvalidOperationException("Could not get disposable"),
-            }; 
         }
     }
 }

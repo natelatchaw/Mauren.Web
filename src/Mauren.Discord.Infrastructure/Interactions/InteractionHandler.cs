@@ -13,16 +13,46 @@ using System.Threading.Tasks;
 
 namespace Mauren.Discord.Infrastructure.Interactions
 {
+    /// <summary>
+    /// Background service that dispatches Discord slash commands and modals to registered modules.
+    /// </summary>
     internal class InteractionHandler : BackgroundService
     {
+        /// <summary>
+        /// Logger instance for interaction dispatch diagnostics.
+        /// </summary>
         private readonly ILogger<InteractionHandler> _logger;
+
+        /// <summary>
+        /// The Discord socket client raising interaction events.
+        /// </summary>
         private readonly DiscordSocketClient _socketClient;
+
+        /// <summary>
+        /// The Discord.Net interaction service executing commands.
+        /// </summary>
         private readonly InteractionService _interactionService;
+
+        /// <summary>
+        /// Registry resolving module-scoped service providers.
+        /// </summary>
         private readonly IModuleRegistry _moduleRegistry;
+
+        /// <summary>
+        /// Handler for building error embeds when command execution fails.
+        /// </summary>
         private readonly IInteractionCommandErrorHandler _commandErrorHandler;
         //private readonly IAdminService _adminService;
         //private readonly IOptionsMonitor<DebugOptions> _debugOptions;
 
+        /// <summary>
+        /// Initializes a new instance of <see cref="InteractionHandler"/>.
+        /// </summary>
+        /// <param name="logger">The logger instance.</param>
+        /// <param name="client">The Discord socket client.</param>
+        /// <param name="interactionService">The Discord.Net interaction service.</param>
+        /// <param name="moduleRegistry">The module service provider registry.</param>
+        /// <param name="exceptionHandler">The interaction command error handler.</param>
         public InteractionHandler(ILogger<InteractionHandler> logger, DiscordSocketClient client,
             InteractionService interactionService, IModuleRegistry moduleRegistry,
             //IAdminService adminService, 
@@ -39,6 +69,7 @@ namespace Mauren.Discord.Infrastructure.Interactions
             _commandErrorHandler = exceptionHandler;
         }
 
+        /// <inheritdoc/>
         protected override Task ExecuteAsync(CancellationToken stoppingToken)
         {
             _socketClient.Ready += OnReady;
@@ -50,6 +81,10 @@ namespace Mauren.Discord.Infrastructure.Interactions
             return Task.CompletedTask;
         }
 
+        /// <summary>
+        /// Handles the Discord client ready event.
+        /// </summary>
+        /// <returns>A completed <see cref="Task"/>.</returns>
         private async Task OnReady()
         {
             return;
@@ -85,6 +120,11 @@ namespace Mauren.Discord.Infrastructure.Interactions
 #endif
         }
 
+        /// <summary>
+        /// Executes the matching slash command using its owning module's service provider.
+        /// </summary>
+        /// <param name="socketSlashCommand">The incoming slash command interaction.</param>
+        /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
         private async Task OnSlashCommandExecuted(SocketSlashCommand socketSlashCommand)
         {
             SearchResult<SlashCommandInfo> searchResult = _interactionService.SearchSlashCommand(socketSlashCommand);
@@ -100,6 +140,11 @@ namespace Mauren.Discord.Infrastructure.Interactions
             IResult result = await _interactionService.ExecuteCommandAsync(context, serviceProvider);
         }
 
+        /// <summary>
+        /// Executes the matching modal command using its owning module's service provider.
+        /// </summary>
+        /// <param name="socketModal">The incoming modal submission interaction.</param>
+        /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
         private async Task OnModalSubmitted(SocketModal socketModal)
         {
             SearchResult<ModalCommandInfo> searchResult = _interactionService.SearchModalCommand(socketModal);
@@ -115,6 +160,13 @@ namespace Mauren.Discord.Infrastructure.Interactions
             IResult result = await _interactionService.ExecuteCommandAsync(context, serviceProvider);
         }
 
+        /// <summary>
+        /// Handles post-execution results and sends an error embed to the user on failure.
+        /// </summary>
+        /// <param name="commandInfo">Information about the executed command.</param>
+        /// <param name="interactionContext">The interaction context.</param>
+        /// <param name="result">The execution result.</param>
+        /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
         private async Task OnInteractionExecuted(ICommandInfo commandInfo, IInteractionContext interactionContext, IResult result)
         {
             Boolean hasResponded = interactionContext.Interaction.HasResponded;
@@ -170,8 +222,17 @@ namespace Mauren.Discord.Infrastructure.Interactions
         }
     }
 
+    /// <summary>
+    /// Extension methods for <see cref="InteractionService"/>.
+    /// </summary>
     public static class Extensions
     {
+        /// <summary>
+        /// Searches registered modal commands for one matching the submitted modal's custom ID.
+        /// </summary>
+        /// <param name="interactionService">The interaction service to search.</param>
+        /// <param name="socketModal">The submitted modal interaction.</param>
+        /// <returns>A <see cref="SearchResult{T}"/> containing the matching <see cref="ModalCommandInfo"/> or an error.</returns>
         public static SearchResult<ModalCommandInfo> SearchModalCommand(this InteractionService interactionService, SocketModal socketModal)
         {
             ModalCommandInfo? modalCommandInfo = interactionService.ModalCommands

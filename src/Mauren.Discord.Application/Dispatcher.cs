@@ -9,6 +9,9 @@ using System.Threading.Tasks;
 
 namespace Mauren.Discord.Application
 {
+    /// <summary>
+    /// Dispatches commands and queries through their registered pipeline behaviors and handlers.
+    /// </summary>
     internal class Dispatcher : IDispatcher
     {
         /// <summary>
@@ -21,6 +24,11 @@ namespace Mauren.Discord.Application
         /// </summary>
         private readonly IServiceProvider _serviceProvider;
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="Dispatcher"/> class.
+        /// </summary>
+        /// <param name="logger">The logger used to record operation logs.</param>
+        /// <param name="serviceProvider">The service provider used to resolve handlers and pipeline behaviors.</param>
         public Dispatcher(ILogger<Dispatcher> logger, IServiceProvider serviceProvider)
         {
             _logger = logger;

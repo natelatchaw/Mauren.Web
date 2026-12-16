@@ -9,6 +9,9 @@ using System.Threading.Tasks;
 
 namespace Mauren.Discord.Infrastructure.Interactions
 {
+    /// <summary>
+    /// Builds Discord error embeds for failed interaction commands.
+    /// </summary>
     internal interface IInteractionCommandErrorHandler
     {
         /// <summary>
@@ -56,12 +59,32 @@ namespace Mauren.Discord.Infrastructure.Interactions
         public Embed? GetOwnerEmbed(ICommandInfo commandInfo, IInteractionContext interactionContext, IResult result);
     }
 
+    /// <summary>
+    /// Default implementation of <see cref="IInteractionCommandErrorHandler"/> using configured error metadata.
+    /// </summary>
     internal class InteractionCommandErrorHandler : IInteractionCommandErrorHandler
     {
+        /// <summary>
+        /// Logger instance for error embed generation diagnostics.
+        /// </summary>
         private readonly ILogger<InteractionCommandErrorHandler> _logger;
+
+        /// <summary>
+        /// The Discord socket client.
+        /// </summary>
         private readonly DiscordSocketClient _client;
+
+        /// <summary>
+        /// Monitored options containing per-error embed metadata.
+        /// </summary>
         private readonly IOptionsMonitor<InteractionCommandErrorHandlerOptions> _options;
 
+        /// <summary>
+        /// Initializes a new instance of <see cref="InteractionCommandErrorHandler"/>.
+        /// </summary>
+        /// <param name="logger">The logger instance.</param>
+        /// <param name="client">The Discord socket client.</param>
+        /// <param name="options">The monitored error handler options.</param>
         public InteractionCommandErrorHandler(ILogger<InteractionCommandErrorHandler> logger,
             DiscordSocketClient client, IOptionsMonitor<InteractionCommandErrorHandlerOptions> options)
         {
@@ -70,6 +93,7 @@ namespace Mauren.Discord.Infrastructure.Interactions
             _options = options;
         }
 
+        /// <inheritdoc/>
         Embed? IInteractionCommandErrorHandler.GetOwnerEmbed(ICommandInfo commandInfo, IInteractionContext interactionContext, IResult result)
         {
             // Create an embed builder
@@ -102,6 +126,7 @@ namespace Mauren.Discord.Infrastructure.Interactions
             return builder.Build();
         }
 
+        /// <inheritdoc/>
         Embed? IInteractionCommandErrorHandler.GetUserEmbed(ICommandInfo commandInfo, IInteractionContext interactionContext, IResult result)
         {
             // Create an embed builder

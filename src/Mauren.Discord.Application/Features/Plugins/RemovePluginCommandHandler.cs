@@ -7,11 +7,24 @@ using System.Threading.Tasks;
 
 namespace Mauren.Discord.Application.Features.Plugins
 {
+    /// <inheritdoc/>
     public class RemovePluginCommandHandler : ICommandHandler<RemovePluginCommand, Result>
     {
+        /// <summary>
+        /// The repository used to look up and unload plugins.
+        /// </summary>
         private readonly IPluginRepository _pluginRepository;
+
+        /// <summary>
+        /// The archive manager used to delete extracted plugin files.
+        /// </summary>
         private readonly IPluginArchiveManager _pluginArchiveManager;
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="RemovePluginCommandHandler"/> class.
+        /// </summary>
+        /// <param name="pluginRepository">The plugin repository.</param>
+        /// <param name="pluginArchiveManager">The plugin archive manager.</param>
         public RemovePluginCommandHandler(IPluginRepository pluginRepository, IPluginArchiveManager pluginArchiveManager)
         {
             _pluginRepository = pluginRepository;
@@ -24,17 +37,17 @@ namespace Mauren.Discord.Application.Features.Plugins
             try
             {
                 // Get the metadata for the provided plugin identifier
-                PluginMetadata pluginMetadata = await _pluginRepository.GetMetadata(command.PluginId, cancellationToken).ConfigureAwait(false);
+                PluginManifest pluginManifest = await _pluginRepository.GetMetadata(command.PluginId, cancellationToken).ConfigureAwait(false);
 
                 // If the metadata's subpath is invalid
-                if (String.IsNullOrWhiteSpace(pluginMetadata.Subpath))
-                    throw new InvalidOperationException($"Could not determine subpath for plugin '{pluginMetadata.Id}'");
+                if (String.IsNullOrWhiteSpace(pluginManifest.Subpath))
+                    throw new InvalidOperationException($"Could not determine subpath for plugin '{pluginManifest.Id}'");
 
                 // Unload the plugin via the metadata's subpath
-                await _pluginRepository.UnloadAsync(pluginMetadata.Subpath, cancellationToken).ConfigureAwait(false);
+                await _pluginRepository.UnloadAsync(pluginManifest.Subpath, cancellationToken).ConfigureAwait(false);
 
                 // Delete the plugin via the metadata's subpath
-                await _pluginArchiveManager.DeleteArchiveAsync(pluginMetadata.Subpath, cancellationToken).ConfigureAwait(false);
+                await _pluginArchiveManager.DeleteArchiveAsync(pluginManifest.Subpath, cancellationToken).ConfigureAwait(false);
 
                 return Result.Success();
             }

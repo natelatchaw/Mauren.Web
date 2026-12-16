@@ -9,6 +9,13 @@ namespace Microsoft.Extensions.DependencyInjection
     /// </summary>
     internal static class DiscordNetServiceCollectionExtensions
     {
+        /// <summary>
+        /// Registers Discord.Net socket, command, interaction, and interaction handler services.
+        /// </summary>
+        /// <param name="services">The <see cref="IServiceCollection"/> to add services to.</param>
+        /// <param name="configuration">The application configuration manager.</param>
+        /// <param name="discordNetConfig">The Discord.Net service configuration options.</param>
+        /// <returns>The same <see cref="IServiceCollection"/> instance for chaining.</returns>
         public static IServiceCollection AddDiscordNet(this IServiceCollection services, IConfigurationManager configuration, DiscordNetConfig discordNetConfig)
         {
             // Add the socket client as a singleton service

@@ -9,9 +9,21 @@ namespace Mauren.Discord.Application.Features.Plugins
     /// <inheritdoc/>
     public class UploadPluginCommandHandler : ICommandHandler<UploadPluginCommand, Result>
     {
+        /// <summary>
+        /// The repository used to load extracted plugins.
+        /// </summary>
         private readonly IPluginRepository _pluginRepository;
+
+        /// <summary>
+        /// The archive manager used to extract and clean up plugin archives.
+        /// </summary>
         private readonly IPluginArchiveManager _pluginArchiveManager;
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="UploadPluginCommandHandler"/> class.
+        /// </summary>
+        /// <param name="pluginRepository">The plugin repository.</param>
+        /// <param name="pluginArchiveManager">The plugin archive manager.</param>
         public UploadPluginCommandHandler(IPluginRepository pluginRepository, IPluginArchiveManager pluginArchiveManager)
         {
             _pluginRepository = pluginRepository;

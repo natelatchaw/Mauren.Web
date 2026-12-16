@@ -11,16 +11,49 @@ using System.Threading.Tasks;
 
 namespace Mauren.Discord.Infrastructure.Plugins
 {
+    /// <summary>
+    /// Background service that monitors plugin directory configuration changes and reloads plugins.
+    /// </summary>
+    /// <typeparam name="TContract">The plugin contract type.</typeparam>
     internal class PluginWorker<TContract> : BackgroundService
     {
+        /// <summary>
+        /// Logger instance for plugin worker diagnostics.
+        /// </summary>
         private readonly ILogger<PluginWorker<TContract>> _logger;
+
+        /// <summary>
+        /// Options provider supplying the configured plugin directory path.
+        /// </summary>
         private readonly IOptionsProvider<BotOptions> _optionsProvider;
+
+        /// <summary>
+        /// Repository managing loaded plugin assemblies.
+        /// </summary>
         private readonly IPluginRepository<TContract> _pluginRepository;
+
+        /// <summary>
+        /// Repository managing Discord modules registered by plugins.
+        /// </summary>
         private readonly IModuleRepository<TContract> _moduleRepository;
 
+        /// <summary>
+        /// Channel queuing observed plugin directory path updates.
+        /// </summary>
         private readonly Channel<String> _pluginPathChannel;
+
+        /// <summary>
+        /// Observer forwarding plugin directory changes from <see cref="IOptionsProvider{TOptions}"/>.
+        /// </summary>
         private readonly PluginDirectoryObserver _pluginDirectoryObserver;
 
+        /// <summary>
+        /// Initializes a new instance of <see cref="PluginWorker{TContract}"/>.
+        /// </summary>
+        /// <param name="logger">The logger instance.</param>
+        /// <param name="optionsProvider">The bot options provider.</param>
+        /// <param name="pluginRepository">The plugin repository.</param>
+        /// <param name="moduleRepository">The module repository.</param>
         public PluginWorker(ILogger<PluginWorker<TContract>> logger, IOptionsProvider<BotOptions> optionsProvider,
             IPluginRepository<TContract> pluginRepository, IModuleRepository<TContract> moduleRepository)
         {
@@ -37,6 +70,7 @@ namespace Mauren.Discord.Infrastructure.Plugins
             _pluginDirectoryObserver = new(_logger, _pluginPathChannel.Writer);
         }
 
+        /// <inheritdoc/>
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             // Subscribe to the token observer to receive plugin directory changes from the options provider
@@ -102,6 +136,11 @@ namespace Mauren.Discord.Infrastructure.Plugins
             }
         }
 
+        /// <summary>
+        /// Unloads all currently loaded plugins and reinitializes the plugin repository.
+        /// </summary>
+        /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+        /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
         private async Task RestartRepositoryAsync(CancellationToken cancellationToken = default)
         {
             // Unload all registered plugins
@@ -112,6 +151,9 @@ namespace Mauren.Discord.Infrastructure.Plugins
         }
     }
 
+    /// <summary>
+    /// Observes <see cref="BotOptions"/> changes and forwards non-empty plugin directory paths to a channel.
+    /// </summary>
     internal sealed class PluginDirectoryObserver : IObserver<BotOptions>
     {
         /// <summary>
@@ -125,6 +167,11 @@ namespace Mauren.Discord.Infrastructure.Plugins
         /// </summary>
         private readonly ChannelWriter<String> _channelWriter;
 
+        /// <summary>
+        /// Initializes a new instance of <see cref="PluginDirectoryObserver"/>.
+        /// </summary>
+        /// <param name="logger">The logger instance.</param>
+        /// <param name="channelWriter">The channel writer for observed plugin directory paths.</param>
         public PluginDirectoryObserver(ILogger logger, ChannelWriter<String> channelWriter)
         {
             _logger = logger;
