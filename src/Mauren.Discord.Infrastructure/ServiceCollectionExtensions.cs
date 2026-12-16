@@ -1,10 +1,14 @@
-﻿using Discord.Interactions;
+﻿using System;
+using Discord.Commands;
+using Discord.Interactions;
+using Discord.Net;
+using Discord.WebSocket;
 using Mauren.Discord.Application.Abstractions;
 using Mauren.Discord.Application.Features.Configuration;
 using Mauren.Discord.Infrastructure;
 using Mauren.Discord.Infrastructure.DependencyInjection;
 using Microsoft.Extensions.Configuration;
-using System;
+using RunMode = Discord.Interactions.RunMode;
 
 namespace Microsoft.Extensions.DependencyInjection
 {
@@ -38,22 +42,22 @@ namespace Microsoft.Extensions.DependencyInjection
             services.AddPluginWorker<IInteractionModuleBase>();
 
             // Add Discord.Net services
-            services.AddDiscordNet(configuration, new Discord.Net.DiscordNetConfig
+            services.AddDiscordNet(configuration, new DiscordNetConfig
             {
                 // Configure the Discord Socket
-                DiscordSocketConfig = new Discord.WebSocket.DiscordSocketConfig
+                DiscordSocketConfig = new DiscordSocketConfig
                 {
                     EnableVoiceDaveEncryption = true,
                 },
                 // Configure the Command Service
-                CommandServiceConfig = new Discord.Commands.CommandServiceConfig
+                CommandServiceConfig = new CommandServiceConfig
                 {
 
                 },
                 // Configure the Interaction Service
-                InteractionServiceConfig = new Discord.Interactions.InteractionServiceConfig
+                InteractionServiceConfig = new InteractionServiceConfig
                 {
-                    DefaultRunMode = Discord.Interactions.RunMode.Async,
+                    DefaultRunMode = RunMode.Async,
                 },
             });
             // Add Logging Binder service

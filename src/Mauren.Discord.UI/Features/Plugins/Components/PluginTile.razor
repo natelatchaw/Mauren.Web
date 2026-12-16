@@ -16,14 +16,48 @@
     </Badge>
 
     <Footer>
+        
+        <div class="vstack gap-2">
+            
+            <div class="dropdown w-100">
+                
+                <button class="btn btn-sm btn-primary dropdown-toggle w-100" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    Pages
+                </button>
+                
+                <ul class="dropdown-menu w-100">
+                    
+                    @foreach (PluginPageViewModel page in Plugin.Pages)
+                    {
+                        <li>
+                            
+                            <a class="dropdown-item d-flex align-items-center gap-2" href="@(page.Path)">
+                                
+                                @if (String.IsNullOrWhiteSpace(page.Icon) is false)
+                                {
+                                    <i class="bi bi-@(page.Icon)" aria-hidden="true"></i>
+                                }
+                                
+                                <span>@(page.Title)</span>
+                                
+                            </a>
+                            
+                        </li>
+                    }
+                    
+                </ul>
+                
+            </div>
 
-        <form method="post" @formname="@($"remove-plugin-{Plugin.Id}")" @onsubmit="OnRemoveAsync" data-enhance>
+            <form method="post" @formname="@($"remove-plugin-{Plugin.Id}")" @onsubmit="OnRemoveAsync" data-enhance>
 
-            <AntiforgeryToken />
+                <AntiforgeryToken/>
 
-            <button class="btn btn-sm btn-danger w-100" type="submit">Remove</button>
+                <button class="btn btn-sm btn-danger w-100" type="submit">Remove</button>
 
-        </form>
+            </form>
+
+        </div>
 
     </Footer>
 

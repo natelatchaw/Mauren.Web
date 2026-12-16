@@ -1,7 +1,9 @@
 ﻿using Mauren.Discord.Core;
 using Microsoft.Extensions.FileProviders;
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Mauren.Discord.Application.Features.Plugins
@@ -27,6 +29,8 @@ namespace Mauren.Discord.Application.Features.Plugins
         /// The plugin's version.
         /// </summary>
         public Version? Version { get; init; }
+
+        public IReadOnlyList<PluginPageViewModel> Pages { get; init; } = [];
     }
 
     public static class PluginTileExtensions
@@ -44,15 +48,36 @@ namespace Mauren.Discord.Application.Features.Plugins
                 _ => null,
             };
 
+            IReadOnlyList<PluginPageViewModel> pages = (pluginMetadata.Manifest?.Pages ?? [])
+                .Where((PluginPageManifest page) =>
+                    String.IsNullOrWhiteSpace(page.Title) is false && IsSafeLocalPath(page.Path))
+                .Select((PluginPageManifest page) => new PluginPageViewModel
+                {
+                    Title = page.Title!.Trim(),
+                    Path = page.Path!.Trim(),
+                    Icon = String.IsNullOrWhiteSpace(page.Icon) ? null : page.Icon.Trim(),
+                })
+                .ToList();
+
             PluginMetadataViewModel viewModel = new()
             {
                 Id = pluginMetadata.Id,
                 Name = pluginMetadata.Manifest?.Name ?? "Not Provided",
                 Version = pluginMetadata.Manifest?.Version,
                 Cover = imageSrc,
+                Pages = pages
             };
 
             return viewModel;
+        }
+
+        private static Boolean IsSafeLocalPath(String path)
+        {
+            if (String.IsNullOrWhiteSpace(path))
+                return false;
+            String trimmed =  path.Trim();
+            return trimmed.StartsWith('/') &&
+                   trimmed.StartsWith("//", StringComparison.Ordinal) is false;
         }
 
         static async Task<String?> GetBase64StringAsync(IFileInfo icon)

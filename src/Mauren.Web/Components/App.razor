@@ -1,4 +1,7 @@
-﻿@using Microsoft.AspNetCore.Components.Web
+﻿@using Mauren.Extensions.Plugins.AspNetCore
+@using Microsoft.AspNetCore.Components.Web
+@implements IDisposable
+@inject IPluginStaticAssets PluginStaticAssets
 
 <!DOCTYPE html>
 <html lang="en" data-bs-theme="dark">
@@ -11,6 +14,11 @@
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous" />
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css" crossorigin="anonymous" />
 
+        @foreach (PluginStylesheet sheet in PluginStaticAssets.Stylesheets)
+        {
+            <link rel="stylesheet" href="@sheet.Href" />
+        }
+
         <HeadOutlet />
     </head>
 
@@ -22,3 +30,14 @@
     </body>
 
 </html>
+
+@code {
+    protected override void OnInitialized() =>
+        PluginStaticAssets.Changed += OnStaticAssetsChanged;
+
+    private void OnStaticAssetsChanged() =>
+        _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() =>
+        PluginStaticAssets.Changed -= OnStaticAssetsChanged;
+}

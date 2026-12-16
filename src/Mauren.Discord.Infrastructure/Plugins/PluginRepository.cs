@@ -1,10 +1,4 @@
-﻿using Mauren.Discord.Application.Abstractions;
-using Mauren.Discord.Application.Abstractions.Plugins;
-using Mauren.Discord.Core;
-using Mauren.Extensions.Plugins.Abstractions;
-using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Logging;
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -12,6 +6,12 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Mauren.Discord.Application.Abstractions;
+using Mauren.Discord.Application.Abstractions.Plugins;
+using Mauren.Discord.Core;
+using Mauren.Extensions.Plugins;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
 
 namespace Mauren.Discord.Infrastructure.Plugins
 {

@@ -18,11 +18,11 @@
     }
 
     @if (String.IsNullOrWhiteSpace(_errorMessage) is false)
-{
-    <Alert Variant="danger" IsDismissible="true">@_errorMessage</Alert>
-}
+    {
+        <Alert Variant="danger" IsDismissible="true">@_errorMessage</Alert>
+    }
 
-<PageCard Title="Currently Installed Plugins">
+    <PageCard Title="Currently Installed Plugins">
 
     @if (_plugins.Count == 0)
     {

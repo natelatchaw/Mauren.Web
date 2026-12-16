@@ -1,12 +1,12 @@
-﻿using Discord.Interactions;
-using Mauren.Discord.Application.Abstractions.Modules;
-using Mauren.Extensions.Plugins.Abstractions;
-using Microsoft.Extensions.Logging;
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Discord.Interactions;
+using Mauren.Discord.Application.Abstractions.Modules;
+using Mauren.Extensions.Plugins;
+using Microsoft.Extensions.Logging;
 
 namespace Mauren.Discord.Infrastructure.Modules
 {

@@ -1,19 +1,21 @@
+using System;
+using System.IO;
+using System.Net.Http;
+using System.Threading.Tasks;
+using Discord;
 using Discord.Interactions;
-using Mauren.Extensions.Plugins.Configuration;
+using Discord.WebSocket;
 using Mauren.Web.Components;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
-using System;
-using System.IO;
-using System.Threading.Tasks;
+using Routes = Mauren.Discord.UI.Routes;
 
 namespace Mauren.Web
 {
@@ -34,7 +36,7 @@ namespace Mauren.Web
             builder.Services.AddContentFileProvider(builder.Environment);
 
             // Build the application host
-            using WebApplication host = builder.Build();
+            await using WebApplication host = builder.Build();
 
             // Configure the application's request processing pipeline
             host.Configure(builder.Environment);
@@ -78,14 +80,22 @@ namespace Mauren.Web
             services.Configure<Routing>(configuration.GetSection(nameof(Routing)));
 
             // Add Plugin loader
-            services.AddPluginLoader<IInteractionModuleBase>(configuration, (PluginLoaderOptions options) =>
+            services.AddPluginLoader<IInteractionModuleBase>(configuration, options =>
             {
-                options.HostServiceDescriptors = services;
+                options
+                    .ForwardHostService<DiscordSocketClient>()
+                    .ForwardHostService<IDiscordClient>()
+                    .ForwardHostService<IFileProvider>()
+                    .ForwardHostService<IHostApplicationLifetime>()
+                    .UseShadowCopying();
             });
-            // Add Plugin endpoints
+            // Add Plugin endpoints and Razor components
             services.AddPluginEndpoints<IInteractionModuleBase>();
+            services.AddPluginRazorComponents<IInteractionModuleBase>();
             // Add Plugin hosted service manager
-            services.AddHostedServiceManager<IInteractionModuleBase>();
+            services.AddPluginHostedServices<IInteractionModuleBase>();
+            // Add Plugin static assets
+            services.AddPluginStaticAssets<IInteractionModuleBase>();
         }
 
         /// <summary>
@@ -129,10 +139,10 @@ namespace Mauren.Web
             application.UseAuthorization();
 
             // Set file upload limit for plugin upload UI
-            application.Use((HttpContext httpContext, RequestDelegate next) =>
+            application.Use((httpContext, next) =>
             {
                 // If the method/path match the expected values
-                if (HttpMethods.IsPost(httpContext.Request.Method) && httpContext.Request.Path.Equals(Mauren.Discord.UI.Routes.Plugins.Upload, StringComparison.OrdinalIgnoreCase))
+                if (HttpMethods.IsPost(httpContext.Request.Method) && httpContext.Request.Path.Equals(Routes.Plugins.Upload, StringComparison.OrdinalIgnoreCase))
                 {
                     IHttpMaxRequestBodySizeFeature? sizeFeature = httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
                     if (sizeFeature is { IsReadOnly: false })
@@ -148,7 +158,7 @@ namespace Mauren.Web
             application.UseAntiforgery();
 
             // Map Razor Pages
-            application.UseEndpoints((IEndpointRouteBuilder builder) =>
+            application.UseEndpoints(builder =>
             {
                 // Map static assets
                 builder.MapStaticAssets();
@@ -157,8 +167,10 @@ namespace Mauren.Web
                 builder.MapGet("/", (IOptionsMonitor<Routing> routing) =>
                     Results.Redirect(routing.CurrentValue.DefaultPath ?? "/"));
 
-                // Map Plugin endpoints
+                // Map Plugin endpoints, Razor components, and static assets
                 builder.MapPluginEndpoints<IInteractionModuleBase>();
+                builder.MapPluginRazorComponents<IInteractionModuleBase, App>();
+                builder.MapPluginStaticAssets<IInteractionModuleBase>();
 
                 // Map Razor Components
                 builder.MapRazorComponents<App>()

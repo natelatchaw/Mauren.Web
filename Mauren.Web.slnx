@@ -6,7 +6,9 @@
     <File Path="docker-compose.yml" />
     <File Path="entrypoint.sh" />
     <File Path="NuGet.Config" />
-    <File Path="specification.md" />
+    <File Path="PROTOCOL.md" />
+    <File Path="ROADMAP.md" />
+    <File Path="SPEC.md" />
   </Folder>
   <Project Path="src/Mauren.Discord.Application/Mauren.Discord.Application.csproj" />
   <Project Path="src/Mauren.Discord.Core/Mauren.Discord.Core.csproj" />

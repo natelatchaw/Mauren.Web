@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.FileProviders;
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace Mauren.Discord.Core
@@ -17,5 +18,13 @@ namespace Mauren.Discord.Core
         public String? Name { get; set; }
         public String? Description { get; set; }
         public Version? Version { get; set; }
+        public List<PluginPageManifest> Pages { get; set; }
+    }
+
+    public class PluginPageManifest
+    {
+        public String? Title { get; set; }
+        public String? Path { get; set; }
+        public String? Icon { get; set; }
     }
 }

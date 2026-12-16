@@ -1,7 +1,7 @@
-﻿using Mauren.Extensions.Plugins.Abstractions;
-using System;
+﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Mauren.Extensions.Plugins;
 
 namespace Mauren.Discord.Application.Abstractions.Modules
 {
