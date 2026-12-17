@@ -67,7 +67,7 @@ public sealed class PluginArchiveManagerTests : IDisposable
         IPluginArchiveManager manager = _archiveManager;
 
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => manager.DeleteArchiveAsync("..\\outside"));
+            () => manager.DeleteArchiveAsync("../outside"));
     }
 
     /// <summary>
