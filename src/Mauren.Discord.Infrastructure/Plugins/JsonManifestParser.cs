@@ -21,16 +21,16 @@ internal sealed class JsonManifestParser : IManifestParser
     /// Maximum icon byte size for data: encoding
     /// </summary>
     private const Int64 MaxIconBytes = 2 * 1024 * 1024;
-    
+
     /// <summary>
     /// Canonical filename for plugin manifests
     /// </summary>
-    private const String ManifestFilename = "plugin.json";
-    
+    public const String ManifestFilename = "plugin.json";
+
     /// <summary>
     /// Canonical filename for icon image
     /// </summary>
-    private const String IconFilename = "icon.png";
+    public const String IconFilename = "icon.png";
 
     /// <summary>
     /// Maps allowed local icon file extensions to their MIME types.
@@ -67,7 +67,7 @@ internal sealed class JsonManifestParser : IManifestParser
             PropertyNameCaseInsensitive = true,
         };
     }
-    
+
     /// <inheritdoc/>
     async Task<PluginMetadata?> IManifestParser.ParseMetadataAsync(IFileProvider fileProvider, String subpath,
         CancellationToken cancellationToken)
@@ -76,7 +76,7 @@ internal sealed class JsonManifestParser : IManifestParser
         String manifestPath = String.Join('/', subpath, ManifestFilename);
         // Get the file information for the manifest JSON file
         IFileInfo manifestFile = fileProvider.GetFileInfo(manifestPath);
-        
+
         // Initialize metadata variable
         PluginMetadata? rawMetadata = null;
         // If the manifest file exists
@@ -106,7 +106,7 @@ internal sealed class JsonManifestParser : IManifestParser
         // If the deserialized metadata is null
         if (rawMetadata is null)
             return null;
-        
+
         // Try to resolve the manifest icon from metadata Uri
         Uri? resolvedIcon = await (this as IManifestParser)
             .ResolveIconAsync(fileProvider, subpath, rawMetadata.Icon, cancellationToken)
@@ -130,7 +130,7 @@ internal sealed class JsonManifestParser : IManifestParser
         String candidate = String.IsNullOrWhiteSpace(iconReference?.OriginalString)
             ? IconFilename
             : iconReference.OriginalString.Trim();
-        
+
         // Check for an absolute Uri
         if (Uri.TryCreate(candidate, UriKind.Absolute, out Uri? externalUri))
         {
@@ -139,7 +139,7 @@ internal sealed class JsonManifestParser : IManifestParser
                 ? externalUri
                 : null;
         }
-        
+
         // Check for a relative path (e.g., "./plugin-icon.png")
         if (!TryNormalizeRelativePath(candidate, out String? normalizedPath, out String? mimeType))
         {
@@ -150,7 +150,7 @@ internal sealed class JsonManifestParser : IManifestParser
         String iconPath = String.Join('/', subpath, normalizedPath);
         // Get the file information for the icon file
         IFileInfo iconFile = fileProvider.GetFileInfo(iconPath);
-        
+
         // Initialize icon Uri
         Uri? icon = null;
         // If the icon file exists, is not a directory, and meets/is under than the defined maximum size
@@ -197,7 +197,7 @@ internal sealed class JsonManifestParser : IManifestParser
     /// <param name="normalizedPath">When this method returns <see langword="true"/>, contains the normalized relative path.</param>
     /// <param name="mimeType">When this method returns <see langword="true"/>, contains the resolved image MIME type.</param>
     /// <returns><see langword="true"/> if the path is safe and has an allowed image extension; otherwise, <see langword="false"/>.</returns>
-    private static Boolean TryNormalizeRelativePath(String rawPath, 
+    private static Boolean TryNormalizeRelativePath(String rawPath,
         [NotNullWhen(true)] out String? normalizedPath,
         [NotNullWhen(true)] out String? mimeType)
     {

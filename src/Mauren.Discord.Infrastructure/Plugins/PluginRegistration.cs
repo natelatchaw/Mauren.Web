@@ -11,16 +11,21 @@ internal class PluginRegistration
     /// <summary>
     /// Gets or sets the unique plugin context identifier.
     /// </summary>
-    public required String Id { get; set; }
+    public required String Id { get; init; }
 
     /// <summary>
     /// Gets or sets the relative plugin directory subpath.
     /// </summary>
-    public required String Subpath { get; set; }
+    public required String Subpath { get; init; }
 
     /// <summary>
     /// Gets or sets the file metadata for the loaded plugin assembly.
     /// </summary>
-    public required IFileInfo FileInfo { get; set; }
+    public required IFileInfo FileInfo { get; init; }
+
+    /// <summary>
+    /// Gets or sets the simple assembly name of the plugin's entry assembly.
+    /// </summary>
+    public required String EntryAssemblyName { get; init; }
 }
 

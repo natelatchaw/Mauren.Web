@@ -168,7 +168,7 @@ internal class OptionsProvider<TOptions> : IOptionsProvider<TOptions>
         {
             IDisposable value => value,
             _ => throw new InvalidOperationException("Could not get disposable"),
-        }; 
+        };
     }
 
     /// <summary>

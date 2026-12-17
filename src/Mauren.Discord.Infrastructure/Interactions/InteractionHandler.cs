@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -57,7 +58,7 @@ internal class InteractionHandler : BackgroundService
         InteractionService interactionService, IModuleRegistry moduleRegistry,
         //IAdminService adminService, 
         //IOptionsMonitor<DebugOptions> debugOptions
-        IInteractionCommandErrorHandler exceptionHandler 
+        IInteractionCommandErrorHandler exceptionHandler
         )
     {
         _logger = logger;
@@ -72,52 +73,12 @@ internal class InteractionHandler : BackgroundService
     /// <inheritdoc/>
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _socketClient.Ready += OnReady;
         _socketClient.SlashCommandExecuted += OnSlashCommandExecuted;
         _socketClient.ModalSubmitted += OnModalSubmitted;
 
         _interactionService.InteractionExecuted += OnInteractionExecuted;
 
         return Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// Handles the Discord client ready event.
-    /// </summary>
-    /// <returns>A completed <see cref="Task"/>.</returns>
-    private async Task OnReady()
-    {
-        return;
-#if DEBUG
-        IEnumerable<UInt64>? guildIds = [];// _debugOptions.CurrentValue.GuildIds;
-        if (guildIds is null)
-        {
-            // Ensure log level is enabled
-            if (_logger.IsEnabled(LogLevel.Warning))
-                _logger.Log(LogLevel.Warning, "Failed to register commands: no Guild IDs provided in configuration");
-            guildIds ??= [];
-        }
-        foreach (UInt64 guildId in guildIds)
-        {
-            try
-            {
-                IReadOnlyCollection<RestApplicationCommand> commands = await _interactionService
-                    .RegisterCommandsToGuildAsync(guildId, deleteMissing: true);
-
-                foreach (RestApplicationCommand command in commands)
-                    _logger.Log(LogLevel.Information, "Guild {guild} command registered: '{name}'", guildId, command.Name);
-            }
-            catch (Exception excpetion)
-            {
-                // Ensure log level is enabled
-                if (_logger.IsEnabled(LogLevel.Warning))
-                    _logger.Log(LogLevel.Warning, excpetion, "Guild {guild} command registration failed", guildId);
-            }
-        }
-#else
-        IReadOnlyCollection<RestApplicationCommand> commands = await _interactionService
-            .RegisterCommandsGloballyAsync(deleteMissing: true);
-#endif
     }
 
     /// <summary>
@@ -128,16 +89,40 @@ internal class InteractionHandler : BackgroundService
     private async Task OnSlashCommandExecuted(SocketSlashCommand socketSlashCommand)
     {
         SearchResult<SlashCommandInfo> searchResult = _interactionService.SearchSlashCommand(socketSlashCommand);
-        if (searchResult.IsSuccess is false)
-            throw new InvalidOperationException($"Lookup failed for {socketSlashCommand.CommandName}: Command not found");
+        if (!searchResult.IsSuccess)
+        {
+            if (_logger.IsEnabled(LogLevel.Error))
+            {
+                _logger.Log(
+                    LogLevel.Error,
+                    "Command lookup failed for Id '{Id}': {Reason}",
+                    socketSlashCommand.Data.Id,
+                    searchResult.ErrorReason);
+            }
+
+            return;
+        }
 
         SlashCommandInfo slashCommandInfo = searchResult.Command;
         ModuleInfo moduleInfo = slashCommandInfo.Module;
 
-        IServiceProvider serviceProvider = await _moduleRegistry.GetServiceProviderAsync(moduleInfo);
+        IServiceProvider serviceProvider = await _moduleRegistry.GetServiceProviderAsync(moduleInfo)
+            .ConfigureAwait(false);
 
         SocketInteractionContext context = new(_socketClient, socketSlashCommand);
-        IResult result = await _interactionService.ExecuteCommandAsync(context, serviceProvider);
+        IResult result = await _interactionService.ExecuteCommandAsync(context, serviceProvider)
+            .ConfigureAwait(false);
+
+        if (!result.IsSuccess)
+        {
+            if (_logger.IsEnabled(LogLevel.Error))
+            {
+                _logger.Log(LogLevel.Error,
+                    "Command execution failed for Id '{Id}': {Reason}",
+                    socketSlashCommand.Data.Id,
+                    result.ErrorReason);
+            }
+        }
     }
 
     /// <summary>
@@ -148,16 +133,40 @@ internal class InteractionHandler : BackgroundService
     private async Task OnModalSubmitted(SocketModal socketModal)
     {
         SearchResult<ModalCommandInfo> searchResult = _interactionService.SearchModalCommand(socketModal);
-        if (searchResult.IsSuccess is false)
-            throw new InvalidOperationException($"Lookup failed for {socketModal.Data.CustomId}: Command not found");
+        if (!searchResult.IsSuccess)
+        {
+            if (_logger.IsEnabled(LogLevel.Error))
+            {
+                _logger.Log(
+                    LogLevel.Error,
+                    "Modal lookup failed for Id '{Id}': {Reason}",
+                    socketModal.Data.CustomId,
+                    searchResult.ErrorReason);
+            }
+
+            return;
+        }
 
         ModalCommandInfo modalCommandInfo = searchResult.Command;
         ModuleInfo moduleInfo = modalCommandInfo.Module;
 
-        IServiceProvider serviceProvider = await _moduleRegistry.GetServiceProviderAsync(moduleInfo);
+        IServiceProvider serviceProvider = await _moduleRegistry.GetServiceProviderAsync(moduleInfo)
+            .ConfigureAwait(false);
 
         SocketInteractionContext context = new(_socketClient, socketModal);
-        IResult result = await _interactionService.ExecuteCommandAsync(context, serviceProvider);
+        IResult result = await _interactionService.ExecuteCommandAsync(context, serviceProvider)
+            .ConfigureAwait(false);
+
+        if (!result.IsSuccess)
+        {
+            if (_logger.IsEnabled(LogLevel.Error))
+            {
+                _logger.Log(LogLevel.Error,
+                    "Modal execution failed for Id '{Id}': {Reason}",
+                    socketModal.Data.CustomId,
+                    result.ErrorReason);
+            }
+        }
     }
 
     /// <summary>
@@ -169,8 +178,6 @@ internal class InteractionHandler : BackgroundService
     /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
     private async Task OnInteractionExecuted(ICommandInfo commandInfo, IInteractionContext interactionContext, IResult result)
     {
-        Boolean hasResponded = interactionContext.Interaction.HasResponded;
-
         if (result.IsSuccess) return;
 
         // If the result specified a command error type
@@ -184,7 +191,7 @@ internal class InteractionHandler : BackgroundService
                 if (embed is null) throw new Exception();
 
                 // Return a task representing a follow-up message
-                Task userMessageTask = hasResponded switch
+                Task userMessageTask = interactionContext.Interaction.HasResponded switch
                 {
                     // The interaction has already been responded to
                     true => interactionContext.Interaction.FollowupAsync(embed: embed),
@@ -227,22 +234,45 @@ internal class InteractionHandler : BackgroundService
 /// </summary>
 public static class Extensions
 {
-    /// <summary>
-    /// Searches registered modal commands for one matching the submitted modal's custom ID.
-    /// </summary>
     /// <param name="interactionService">The interaction service to search.</param>
-    /// <param name="socketModal">The submitted modal interaction.</param>
-    /// <returns>A <see cref="SearchResult{T}"/> containing the matching <see cref="ModalCommandInfo"/> or an error.</returns>
-    public static SearchResult<ModalCommandInfo> SearchModalCommand(this InteractionService interactionService, SocketModal socketModal)
+    extension(InteractionService interactionService)
     {
-        ModalCommandInfo? modalCommandInfo = interactionService.ModalCommands
-            .Where((ModalCommandInfo m) => m.Name == socketModal.Data.CustomId)
-            .SingleOrDefault();
-
-        return modalCommandInfo switch
+        /// <summary>
+        /// Searches registered modal commands for one matching the submitted modal's custom ID.
+        /// </summary>
+        /// <param name="socketModal">The submitted modal interaction.</param>
+        /// <returns>A <see cref="SearchResult{T}"/> containing the matching <see cref="ModalCommandInfo"/> or an error.</returns>
+        public SearchResult<ModalCommandInfo> SearchModalCommand(SocketModal socketModal)
         {
-            ModalCommandInfo value => SearchResult<ModalCommandInfo>.FromSuccess(String.Empty, value),
-            _ => SearchResult<ModalCommandInfo>.FromError(new InvalidOperationException())
-        };
+            return interactionService.SearchModalCommand(socketModal.Data.CustomId);
+        }
+
+        /// <summary>
+        /// Searches registered modal commands for one matching the specified modal custom ID.
+        /// </summary>
+        /// <param name="customId">The modal custom ID to match.</param>
+        /// <returns>A <see cref="SearchResult{T}"/> containing the matching <see cref="ModalCommandInfo"/> or an error.</returns>
+        public SearchResult<ModalCommandInfo> SearchModalCommand(String customId)
+        {
+            List<ModalCommandInfo> matches = interactionService.ModalCommands
+                .Where(modalCommandInfo => String.Equals(modalCommandInfo.Name, customId, StringComparison.Ordinal))
+                .ToList();
+
+            // Switch by number of matches
+            return matches.Count switch
+            {
+                // No matches found
+                0 => SearchResult<ModalCommandInfo>.FromError(
+                    new InvalidOperationException($"No modal handler found for CustomId '{customId}'")),
+
+                // One match found
+                1 => SearchResult<ModalCommandInfo>.FromSuccess(String.Empty, matches[0]),
+
+                // Multiple matches found
+                _ => SearchResult<ModalCommandInfo>.FromError(
+                    new InvalidOperationException(
+                        $"Ambiguous modal lookup for CustomId '{customId}': matched {matches.Count} handlers across [{String.Join(", ", matches.Select(match => $"{match.Module.Name}.{match.MethodName}"))}]")),
+            };
+        }
     }
 }

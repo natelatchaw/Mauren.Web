@@ -48,7 +48,7 @@ public class SetBotWorkerStatusCommandHandler : ICommandHandler<SetBotWorkerStat
         try
         {
             // While the controller's reported state does not match the expected state
-            while(_controller.IsRunning != isRunning)
+            while (_controller.IsRunning != isRunning)
             {
                 // Delay for 50ms
                 await Task.Delay(50, cancellationTokenSource.Token);
@@ -60,7 +60,7 @@ public class SetBotWorkerStatusCommandHandler : ICommandHandler<SetBotWorkerStat
             // Simply swallow the exception, the reported value when queried may be inaccurate until
             // the worker service manages to catch up.
         }
-        
+
         // Return a created value tuple
         return Result.Success();
     }

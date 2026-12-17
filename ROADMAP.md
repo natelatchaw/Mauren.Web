@@ -1,8 +1,8 @@
 # Mauren.Web — Engineering Roadmap & Refactoring Guide
 
 > **Repository Baseline (as of audit)**
-> - **Branch:** `master`
-> - **Version:** `0.1.0` *(active release target)* | **Runtime / TFM:** `net11.0` (Blazor SSR + Enhanced Navigation, `Discord.Net 3.20.2`, `Mauren.Extensions.Plugins 0.3.1`, Linux Docker / Unraid) | **Build:** `0 Error(s), 10 Warning(s)` | **Tests:** `8` (`test/Mauren.Discord.Infrastructure.Tests/`)
+> - **Branch:** `release/v0.1.0` → `main`
+> - **Version:** `0.1.0-preview.1` *(active release target: `0.1.0`)* | **Runtime / TFM:** `net11.0` (Blazor SSR + Enhanced Navigation, `Discord.Net 3.20.2`, `Mauren.Extensions.Plugins 0.3.1`, Linux Docker / Unraid) | **Tests:** `30` (`test/Mauren.Discord.Infrastructure.Tests/`)
 > - **Projects / Modules:** `Mauren.Discord.Core`, `Mauren.Discord.Application`, `Mauren.Discord.Infrastructure`, `Mauren.Discord.UI`, `Mauren.Web`
 > - **Companion Spec:** Plugin authoring contracts live in [`INTERFACE.md`](INTERFACE.md).
 >
@@ -18,14 +18,14 @@
 
 Work in this order to resolve the production `50035` command sync incident first, avoid reworking code twice, and unlock scoped DI before authorization:
 
-1. [ ] **Phase 1 — P0 Command Sync & Plugin Lifecycle Safety:**
+1. [x] **Phase 1 — P0 Command Sync & Plugin Lifecycle Safety:**
    - [x] `BUG-01` *(root — `ModuleRepository` pre-flight validation & incident diagnostics)*
    - [x] `CONC-01` ← `BUG-01` *(serialize `ModuleRepository`, filter nested `[Group]` submodules, rollback & orphan sweep)*
-   - [ ] `BUG-08` ← `BUG-01` *(modal ambiguity detection)*
-   - [ ] `BUG-02` *(root — `PluginRepository` string keying, `.deps.json` via `ScanAsync`, 0-plugin error)*
-   - [ ] `CONC-02` ← `BUG-02` *(serialize `PluginRepository` lifecycle & unique entry assembly names)*
-   - [ ] `CONC-03` *(root — tombstone `.deleting-*` directory deletion & startup sweep)*
-   - [ ] `CONC-04` ← `CONC-02`, `CONC-03` *(upload deduplication & atomic upgrade)*
+   - [x] `BUG-08` ← `BUG-01` *(modal ambiguity detection)*
+   - [x] `BUG-02` *(root — `PluginRepository` string keying, `.deps.json` via `ScanAsync`, 0-plugin error)*
+   - [x] `CONC-02` ← `BUG-02` *(serialize `PluginRepository` lifecycle & unique entry assembly names)*
+   - [x] `CONC-03` *(root — tombstone `.trashed-*` directory deletion & startup sweep)*
+   - [x] `CONC-04` ← `CONC-02`, `CONC-03` *(upload deduplication & atomic upgrade)*
 2. [ ] **Phase 2 — P1 Core DI, State & Lifecycle Correctness:**
    - [ ] `BUG-03` *(root — `IDispatcher` Scoped lifetime, prerequisite for `FEAT-05`)*
    - [ ] `BUG-05` *(root — `OptionsProvider` safety, prerequisite for `FEAT-01`)*
@@ -67,11 +67,11 @@ flowchart TD
     subgraph P1["Phase 1 — P0 Command Sync & Plugin Lifecycle"]
         BUG01["BUG-01: Pre-flight duplicate validation"]:::done
         CONC01["CONC-01: ModuleRepository lock & rollback"]:::done
-        BUG08["BUG-08: Modal ambiguity guard"]:::todo
-        BUG02["BUG-02: PluginRepository keying & ScanAsync"]:::todo
-        CONC02["CONC-02: PluginRepository lock & dedup"]:::todo
-        CONC03["CONC-03: Tombstone directory deletion"]:::todo
-        CONC04["CONC-04: Upload dedup & atomic upgrade"]:::todo
+        BUG08["BUG-08: Modal ambiguity guard"]:::done
+        BUG02["BUG-02: PluginRepository keying & ScanAsync"]:::done
+        CONC02["CONC-02: PluginRepository lock & dedup"]:::done
+        CONC03["CONC-03: Tombstone directory deletion"]:::done
+        CONC04["CONC-04: Upload dedup & atomic upgrade"]:::done
     end
 
     subgraph P2["Phase 2 — P1 DI, Lifecycle & Ops"]
@@ -167,17 +167,17 @@ flowchart TD
 | ID | Priority | Status | Depends On | Area / Package | Summary |
 | :--- | :---: | :---: | :--- | :--- | :--- |
 | `BUG-01` | **P0** | [x] | — | `Core` / `Application` / `Infrastructure` | Fix `50035` duplicate command sync with domain models, pre-flight validation & audit logging |
-| `BUG-02` | **P0** | [ ] | — | `Infrastructure` | Fix `PluginRepository` `IFileInfo` reference keying, `.deps.json` probing & silent 0-plugin loads |
+| `BUG-02` | **P0** | [x] | — | `Infrastructure` | Fix `PluginRepository` `IFileInfo` reference keying, `.deps.json` probing & silent 0-plugin loads |
 | `BUG-03` | **P1** | [ ] | — | `Application` | Fix `IDispatcher` captive dependency (`AddSingleton` → `AddScoped`) & unused `_logger` |
 | `BUG-04` | **P1** | [ ] | — | `Web` | Fix omitted `Policies.Administrator` throwing when `OIDC_ADMIN_ROLES` is empty |
 | `BUG-05` | **P1** | [ ] | — | `Infrastructure` | Fix `OptionsProvider` in-place mutation on failed write & missing parent directory creation |
 | `BUG-06` | **P1** | [ ] | — | `UI` | Fix `Token.razor` discarding `Result` from `Dispatcher.DispatchAsync` |
 | `BUG-07` | **P2** | [ ] | `CONC-05` | `Infrastructure` | Fix `InteractionCommandErrorHandler` spacing, `ModuleInfo.Name` & unused `_client` |
-| `BUG-08` | **P2** | [ ] | `BUG-01` | `Infrastructure` | Replace `.SingleOrDefault()` in `InteractionHandler.SearchModalCommand` with ambiguity guard |
+| `BUG-08` | **P2** | [x] | `BUG-01` | `Infrastructure` | Replace `.SingleOrDefault()` in `InteractionHandler.SearchModalCommand` with ambiguity guard |
 | `CONC-01` | **P0** | [x] | `BUG-01` | `Infrastructure` | Serialize `ModuleRepository`, filter nested `[Group]` submodules, atomic rollback & orphan sweep |
-| `CONC-02` | **P0** | [ ] | `BUG-02` | `Infrastructure` | Serialize `PluginRepository` lifecycle mutations & enforce unique entry assembly names |
-| `CONC-03` | **P0** | [ ] | — | `Infrastructure` | Tombstone-safe `.deleting-*` directory rename, retry & startup sweep in `PluginArchiveManager` |
-| `CONC-04` | **P0** | [ ] | `CONC-02`, `CONC-03` | `Application` | Deduplicate / atomically upgrade duplicate plugin archives & clean up invalid `.zip` uploads |
+| `CONC-02` | **P0** | [x] | `BUG-02` | `Infrastructure` | Serialize `PluginRepository` lifecycle mutations & enforce unique entry assembly names |
+| `CONC-03` | **P0** | [x] | — | `Infrastructure` | Tombstone-safe `.trashed-*` directory rename, retry & startup sweep in `PluginArchiveManager` |
+| `CONC-04` | **P0** | [x] | `CONC-02`, `CONC-03` | `Application` | Deduplicate / atomically upgrade duplicate plugin archives & clean up invalid `.zip` uploads |
 | `CONC-05` | **P1** | [ ] | — | `Infrastructure` | Unsubscribe singleton events in `InteractionHandler` & `BotWorker` on shutdown |
 | `CONC-06` | **P1** | [ ] | `CONC-05` | `Infrastructure` | Stop passing already-cancelled `stoppingToken` into `BotWorker.StopClientAsync` |
 | `ARCH-01` | **P1** | [ ] | `BUG-01` | `INTERFACE.md` / External Plugins | Audit plugins for legacy `AddModulesAsync` calls & forbid direct mutation in `INTERFACE.md` |
@@ -238,7 +238,7 @@ flowchart TD
   - Unconnected Discord client fails fast with a clear error message.
   - Every sync logs exact command count and names pushed.
 
-### [ ] `BUG-02` (`P0`) — Fix `PluginRepository` Reference-Equality Keying, `.deps.json` Selection & Silent Failures
+### [x] `BUG-02` (`P0`) — Fix `PluginRepository` Reference-Equality Keying, `.deps.json` Selection & Silent Failures
 - **Files & Symbols:**
   - `src/Mauren.Discord.Infrastructure/Plugins/PluginRepository.cs` (`_registry`, `LoadAsync`)
 - **Problem / Current Behavior:**
@@ -314,7 +314,7 @@ flowchart TD
 - **Acceptance Criteria:**
   - Error embeds display clean spacing and module name with no unused fields.
 
-### [ ] `BUG-08` (`P2`) — Harden `InteractionHandler.SearchModalCommand` Against Duplicate Modals
+### [x] `BUG-08` (`P2`) — Harden `InteractionHandler.SearchModalCommand` Against Duplicate Modals
 - **Files & Symbols:**
   - `src/Mauren.Discord.Infrastructure/Interactions/InteractionHandler.cs` (lines 175–186)
 - **Problem / Current Behavior:**
@@ -348,7 +348,7 @@ flowchart TD
   - Partial load failure leaves zero leaked entries in `_providers` or `_interactionService`.
   - Rogue `AddModulesAsync` modules are warned and removed on unload.
 
-### [ ] `CONC-02` (`P0`) — Serialize `PluginRepository` Lifecycle & Enforce Unique Entry Assembly Names
+### [x] `CONC-02` (`P0`) — Serialize `PluginRepository` Lifecycle & Enforce Unique Entry Assembly Names
 - **Files & Symbols:**
   - `src/Mauren.Discord.Infrastructure/Plugins/PluginRepository.cs` (`InitializeAsync`, `LoadAsync`, `UnloadAsync`, `UnloadAllAsync`)
 - **Problem / Current Behavior:**
@@ -361,7 +361,7 @@ flowchart TD
   - Concurrent startup scan and upload/remove never duplicate `_registry` entries.
   - Duplicate plugin folders with the same entry assembly name load only once with a warning.
 
-### [ ] `CONC-03` (`P0`) — Tombstone-Safe Directory Deletion in `PluginArchiveManager`
+### [x] `CONC-03` (`P0`) — Tombstone-Safe Directory Deletion in `PluginArchiveManager`
 - **Files & Symbols:**
   - `src/Mauren.Discord.Infrastructure/Plugins/PluginArchiveManager.cs` (`DeleteArchiveAsync`)
   - `src/Mauren.Discord.Infrastructure/Plugins/PluginRepository.cs` (`InitializeAsync`)
@@ -373,7 +373,7 @@ flowchart TD
 - **Acceptance Criteria:**
   - Plugin removal cleans up disk cleanly on both Linux Docker and Windows with no zombie reloads.
 
-### [ ] `CONC-04` (`P0`) — Deduplicate & Atomically Upgrade Duplicate Plugin Uploads
+### [x] `CONC-04` (`P0`) — Deduplicate & Atomically Upgrade Duplicate Plugin Uploads
 - **Files & Symbols:**
   - `src/Mauren.Discord.Application/Features/Plugins/UploadPluginCommandHandler.cs`
 - **Problem / Current Behavior:**

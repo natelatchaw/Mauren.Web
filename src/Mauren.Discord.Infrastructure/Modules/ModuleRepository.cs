@@ -41,7 +41,7 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
     /// Subscription handle to plugin loader lifecycle notifications.
     /// </summary>
     private readonly IDisposable _subscription;
-    
+
     /// <summary>
     /// Serializes module registration, unloading, and command synchronization operations.
     /// </summary>
@@ -156,11 +156,11 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
                     "Plugin '{PluginId}' is already registered; unloading existing modules before reloading.",
                     pluginContext.Id);
             }
-            
+
             // Unload the plugin context
             await UnloadModulesCoreAsync(pluginContext, cancellationToken).ConfigureAwait(false);
         }
-        
+
         // Construct a collection to track successfully loaded modules for the provided plugin context
         IList<ModuleInfo> loadedModules = [];
 
@@ -223,7 +223,7 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
                     "Failed to load modules from plugin '{PluginId}'; rolling back {Count} module(s)", pluginContext.Id,
                     loadedModules.Count);
             }
-            
+
             await RollbackLoadedModulesAsync(pluginContext, loadedModules).ConfigureAwait(false);
             throw;
         }
@@ -231,7 +231,7 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
         if (_logger.IsEnabled(LogLevel.Information))
             _logger.Log(LogLevel.Information, "Successfully added {count} modules from plugin '{pluginId}'",
                 loadedModules.Count, pluginContext.Id);
-        
+
         await LogLoadTimeConflictsAsync(pluginContext.Id, cancellationToken).ConfigureAwait(false);
     }
 
@@ -273,7 +273,7 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
             _logger.Log(LogLevel.Warning, "No tracked modules found in registry for '{PluginId}'; running orphan sweep",
                 pluginContext.Id);
         }
-        
+
         // Sweep any remaining untracked/rogue ModuleInfo instances belonging to the unloading plugin
         Int32 orphanCount = await SweepOrphanModulesAsync(pluginContext).ConfigureAwait(false);
 

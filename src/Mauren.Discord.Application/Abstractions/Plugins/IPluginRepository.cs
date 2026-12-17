@@ -107,6 +107,12 @@ public interface IPluginRepository
     /// containing an enumerable collection of metadata for all active plugins.
     /// </returns>
     Task<IEnumerable<PluginManifest>> GetAllMetadata(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Finds the directory subpaths of any currently loaded plugins whose entry assembly names
+    /// conflict with candidate plugins in <paramref name="subpath"/>.
+    /// </summary>
+    Task<IReadOnlyList<String>> FindConflictingSubpathsAsync(String subpath, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

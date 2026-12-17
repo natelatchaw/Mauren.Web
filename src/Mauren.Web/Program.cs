@@ -178,7 +178,7 @@ public static class ProgramExtensions
         {
             // Map static assets
             builder.MapStaticAssets();
-            
+
             // Redirect root to configured default path
             builder.MapGet("/", (IOptionsMonitor<Routing> routing) =>
                 Results.Redirect(routing.CurrentValue.DefaultPath ?? "/"));

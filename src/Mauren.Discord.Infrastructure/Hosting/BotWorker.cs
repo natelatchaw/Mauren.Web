@@ -62,7 +62,7 @@ internal class BotWorker : BackgroundService
         _optionsProvider = optionsProvider;
         _client = client;
         _controller = controller;
-        
+
         _tokenChannel = Channel.CreateUnbounded<String>(new UnboundedChannelOptions
         {
             SingleWriter = false,

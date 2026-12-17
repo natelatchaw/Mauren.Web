@@ -91,7 +91,7 @@ public static class PluginTileExtensions
             return false;
         }
 
-        String trimmed =  path.Trim();
+        String trimmed = path.Trim();
         return trimmed.StartsWith('/') &&
                !trimmed.StartsWith("//", StringComparison.Ordinal);
     }

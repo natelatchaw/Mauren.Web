@@ -3,6 +3,7 @@
     <File Path=".dockerignore" />
     <File Path=".editorconfig" />
     <File Path=".gitignore" />
+    <File Path="Directory.Build.props" />
     <File Path="docker-compose.yml" />
     <File Path="entrypoint.sh" />
     <File Path="INTERFACE.md" />
@@ -10,7 +11,6 @@
     <File Path="NuGet.Config" />
     <File Path="PROTOCOL.md" />
     <File Path="ROADMAP.md" />
-    <File Path="schemas\plugin.schema.json" />
   </Folder>
   <Project Path="src/Mauren.Discord.Application/Mauren.Discord.Application.csproj" />
   <Project Path="src/Mauren.Discord.Core/Mauren.Discord.Core.csproj" />

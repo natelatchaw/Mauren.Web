@@ -46,6 +46,7 @@ RUN --mount=type=secret,id=token,required=false \
     --password "${NUGET_TOKEN}" \
     --store-password-in-clear-text
 
+COPY ["Directory.Build.props", "."]
 COPY ["Mauren.Web.slnx", "."]
 COPY ["NuGet.Config", "."]
 COPY ["src/Mauren.Web/Mauren.Web.csproj", "src/Mauren.Web/"]

@@ -14,7 +14,6 @@ When the human references any item ID (for example, *"Let's work through `BUG-01
 4. **Guide Implementation & Verification:** Break the implementation into small, reviewable steps and specify exact unit/integration tests the human should write to prove correctness.
 5. **Respect Solution Conventions:**
    - Use explicit CLR type names (`String`, `Int32`, `Boolean`, `Object`, `Byte`) and explicit types—never `var` or C# keyword aliases (`string`, `int`, `bool`) (see `.editorconfig`).
-   - Prefer explicitly typed lambda parameters (e.g., `(String name) => name.Length`).
    - Keep `System.*` `using` directives sorted first.
    - Use `ConfigureAwait(false)` on library `await` calls where appropriate.
    - Maintain clear XML documentation (`<summary>`, `<param>`, `<returns>`) on public contracts and services.

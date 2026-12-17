@@ -14,6 +14,16 @@ namespace Mauren.Discord.Infrastructure.Plugins;
 internal class PluginArchiveManager : IPluginArchiveManager
 {
     /// <summary>
+    /// Prefix applied to quarantined plugin directories pending deletion.
+    /// </summary>
+    internal const String TombstonePrefix = ".trashed-";
+
+    /// <summary>
+    /// Maximum number of retry attempts for transient filesystem delete/move locks.
+    /// </summary>
+    private const Int32 MaxDeleteAttempts = 3;
+
+    /// <summary>
     /// Logger instance for plugin archive operations.
     /// </summary>
     private readonly ILogger<PluginArchiveManager> _logger;
@@ -46,8 +56,10 @@ internal class PluginArchiveManager : IPluginArchiveManager
         // Resolve the fully qualified path of the plugin directory
         String absolutePath = Path.GetFullPath(currentPath);
         // If the path does not exist on disk
-        if (Directory.Exists(absolutePath) is false)
+        if (!Directory.Exists(absolutePath))
+        {
             Directory.CreateDirectory(absolutePath);
+        }
 
         // Get a random subpath for the extraction destination
         String subpath = Path.GetRandomFileName();
@@ -101,7 +113,7 @@ internal class PluginArchiveManager : IPluginArchiveManager
     }
 
     /// <inheritdoc/>
-    Task IPluginArchiveManager.DeleteArchiveAsync(String subpath, CancellationToken cancellationToken)
+    async Task IPluginArchiveManager.DeleteArchiveAsync(String subpath, CancellationToken cancellationToken)
     {
         // If the provided subpath is null/whitespace
         ArgumentException.ThrowIfNullOrWhiteSpace(subpath);
@@ -110,14 +122,18 @@ internal class PluginArchiveManager : IPluginArchiveManager
         String? currentPath = _optionsProvider.Current.PluginPath;
         // If the plugin directory path is null/whitespace
         if (String.IsNullOrWhiteSpace(currentPath))
+        {
             throw new InvalidOperationException($"Plugins directory has not been configured.");
+        }
 
         // Resolve the fully qualified path of the plugin directory
         String absolutePath = Path.GetFullPath(currentPath);
         // If the absolute path does not end with a directory seperator
-        if (absolutePath.EndsWith(Path.DirectorySeparatorChar) is false)
-            // Append a directory seperator
+        if (!absolutePath.EndsWith(Path.DirectorySeparatorChar))
+        {
+            // Append a directory separator
             absolutePath += Path.DirectorySeparatorChar;
+        }
 
         // Create the fully qualified path of the plugin subdirectory
         String absoluteSubpath = Path.Combine(absolutePath, subpath);
@@ -131,14 +147,60 @@ internal class PluginArchiveManager : IPluginArchiveManager
             throw new InvalidOperationException($"Subpath '{subpath}' attempts to delete outside the target directory");
         }
 
-        // If the specified plugin subdirectory exists
-        if (Directory.Exists(targetDirectory))
+        // If the specified plugin subdirectory does not exists
+        if (!Directory.Exists(targetDirectory))
         {
-            // Delete the plugin subdirectory recursively
-            Directory.Delete(targetDirectory, recursive: true);
+            return;
         }
 
-        // Return a task indicating completion
-        return Task.CompletedTask;
+        String folderName = Path.GetFileName(targetDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        String tombstoneFolderName = $"{TombstonePrefix}{folderName}-{Guid.NewGuid():N}";
+        String tombstoneDirectory = Path.Combine(absolutePath, tombstoneFolderName);
+
+        // Atomically quarantine the directory before deleting so a partial failure never leaves a reloadable zombie
+        await RetryOperationAsync(() => Directory.Move(targetDirectory, tombstoneDirectory), cancellationToken)
+            .ConfigureAwait(false);
+
+        try
+        {
+            await RetryOperationAsync(() => Directory.Delete(tombstoneDirectory, recursive: true), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            if (_logger.IsEnabled(LogLevel.Warning))
+            {
+                _logger.Log(LogLevel.Warning, exception,
+                    "Quarantined plugin directory '{TombstoneDirectory}' could not be deleted immediately and will be swept on next startup.",
+                    tombstoneDirectory);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Retries a synchronous filesystem operation briefly with linear backoff on transient lock errors.
+    /// </summary>
+    /// <param name="operation">The filesystem operation to execute.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A <see cref="Task"/> representing the asynchronous retry loop.</returns>
+    private static async Task RetryOperationAsync(Action operation, CancellationToken cancellationToken)
+    {
+        for (Int32 attempt = 1; attempt <= MaxDeleteAttempts; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            try
+            {
+                operation.Invoke();
+                return;
+            }
+            catch (Exception exception) when (
+                attempt < MaxDeleteAttempts &&
+                (exception is IOException or UnauthorizedAccessException))
+            {
+                TimeSpan delay = TimeSpan.FromMilliseconds(50 * attempt);
+                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 }
