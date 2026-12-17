@@ -1,18 +1,40 @@
 ﻿using System;
 
-namespace Mauren.Web
+namespace Mauren.Web;
+
+/// <summary>
+/// Defines configuration section names for OpenID Connect authentication.
+/// </summary>
+public class OpenIdConnectAuthenticationConfigurationSections
 {
-    public class OpenIdConnectAuthenticationConfigurationSections
-    {
-        public const String Root = "OpenIdConnect:Authentication";
-        public const String Options = $"{Root}:Options";
-        public const String ClaimMappings = $"{Root}:ClaimMappings";
+    /// <summary>
+    /// The root configuration section for OpenID Connect authentication.
+    /// </summary>
+    public const String Root = "OpenIdConnect:Authentication";
 
-    }
+    /// <summary>
+    /// The configuration section for OpenID Connect options.
+    /// </summary>
+    public const String Options = $"{Root}:Options";
 
-    public class OpenIdConnectAuthorizationConfigurationSections
-    {
-        public const String Root = "OpenIdConnect:Authorization";
-        public const String RoleMappings = $"{Root}:RoleMappings";
-    }
+    /// <summary>
+    /// The configuration section for OpenID Connect claim mappings.
+    /// </summary>
+    public const String ClaimMappings = $"{Root}:ClaimMappings";
+}
+
+/// <summary>
+/// Defines configuration section names for OpenID Connect authorization.
+/// </summary>
+public class OpenIdConnectAuthorizationConfigurationSections
+{
+    /// <summary>
+    /// The root configuration section for OpenID Connect authorization.
+    /// </summary>
+    public const String Root = "OpenIdConnect:Authorization";
+
+    /// <summary>
+    /// The configuration section for OpenID Connect role mappings.
+    /// </summary>
+    public const String RoleMappings = $"{Root}:RoleMappings";
 }

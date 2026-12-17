@@ -7,15 +7,16 @@
         "ASPNETCORE_ENVIRONMENT": "Development"
       },
       "dotnetRunMessages": true,
-      "applicationUrl": "http://mauren-web.dev.localhost:5038"
+      "applicationUrl": "http://localhost:5038"
     },
     "https": {
       "commandName": "Project",
+      "launchBrowser": true,
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       },
       "dotnetRunMessages": true,
-      "applicationUrl": "https://mauren-web.dev.localhost:7014;http://mauren-web.dev.localhost:5038"
+      "applicationUrl": "https://localhost:7014;http://localhost:5038"
     },
     "Container (Dockerfile)": {
       "commandName": "Docker",

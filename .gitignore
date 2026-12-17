@@ -5,6 +5,8 @@
 
 # Project-specific
 src/Mauren.Web/Content/
+.idea/
+.ai/
 
 # User-specific files
 *.rsuser

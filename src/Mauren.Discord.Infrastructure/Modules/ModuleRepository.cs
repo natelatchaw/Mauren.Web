@@ -1,184 +1,463 @@
-﻿using Discord.Interactions;
-using Mauren.Discord.Application.Abstractions.Modules;
-using Mauren.Extensions.Plugins.Abstractions;
-using Microsoft.Extensions.Logging;
-using System;
-using System.Collections.Concurrent;
+﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Discord.Interactions;
+using Mauren.Discord.Application.Abstractions.Modules;
+using Mauren.Discord.Core;
+using Mauren.Extensions.Plugins;
+using Microsoft.Extensions.Logging;
 
-namespace Mauren.Discord.Infrastructure.Modules
+namespace Mauren.Discord.Infrastructure.Modules;
+
+/// <summary>
+/// Coordinates Discord interaction module registration, lifecycle tracking, and command synchronization.
+/// </summary>
+/// <typeparam name="TContract">The plugin contract type.</typeparam>
+internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPluginLifecycleHandler<TContract>, IDisposable
 {
-    /// <inheritdoc/>
-    internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPluginLifecycleHandler<TContract>, IModuleRegistry, IDisposable
+    /// <summary>
+    /// Logger instance for module registration and command sync diagnostics.
+    /// </summary>
+    private readonly ILogger<ModuleRepository<TContract>> _logger;
+
+    /// <summary>
+    /// Discord.Net interaction service owning registered command modules.
+    /// </summary>
+    private readonly InteractionService _interactionService;
+
+    /// <summary>
+    /// Registry tracking loaded Discord modules and their owning plugins.
+    /// </summary>
+    private readonly IModuleRegistry _moduleRegistry;
+
+    /// <summary>
+    /// Validator responsible for pre-flight command validation prior to REST sync.
+    /// </summary>
+    private readonly IModuleValidator _moduleValidator;
+
+    /// <summary>
+    /// Subscription handle to plugin loader lifecycle notifications.
+    /// </summary>
+    private readonly IDisposable _subscription;
+
+    /// <summary>
+    /// Serializes module registration, unloading, and command synchronization operations.
+    /// </summary>
+    private readonly SemaphoreSlim _syncLock = new(1, 1);
+
+    /// <summary>
+    /// Initializes a new instance of <see cref="ModuleRepository{TContract}"/> and subscribes to plugin lifecycle events.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="pluginLoader">The plugin loader to subscribe to.</param>
+    /// <param name="interactionService">The Discord.Net interaction service.</param>
+    /// <param name="moduleRegistry">The module registry.</param>
+    /// <param name="moduleValidator">The module command validator.</param>
+    public ModuleRepository(
+        ILogger<ModuleRepository<TContract>> logger,
+        IPluginLoader<TContract> pluginLoader,
+        InteractionService interactionService,
+        IModuleRegistry moduleRegistry,
+        IModuleValidator moduleValidator)
     {
-        private readonly ILogger<ModuleRepository<TContract>> _logger;
-        private readonly InteractionService _interactionService;
-        private readonly IDisposable _subscription;
+        _logger = logger;
+        _interactionService = interactionService;
+        _moduleRegistry = moduleRegistry;
+        _moduleValidator = moduleValidator;
 
-        private readonly ConcurrentDictionary<String, IList<ModuleInfo>> _registry;
-        private readonly ConcurrentDictionary<ModuleInfo, IServiceProvider> _providers;
+        _subscription = pluginLoader.Subscribe(this);
+    }
 
-        public ModuleRepository(ILogger<ModuleRepository<TContract>> logger, IPluginLoader<TContract> pluginLoader, 
-            InteractionService interactionService)
+    /// <inheritdoc/>
+    async ValueTask IPluginLifecycleHandler<TContract>.OnLoadedAsync(IPluginContext<TContract> pluginContext, CancellationToken cancellationToken)
+    {
+        IModuleRepository<TContract> moduleRepository = this;
+        await moduleRepository.LoadModulesAsync(pluginContext, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc/>
+    async ValueTask IPluginLifecycleHandler<TContract>.OnUnloadingAsync(IPluginContext<TContract> pluginContext, CancellationToken cancellationToken)
+    {
+        IModuleRepository<TContract> moduleRepository = this;
+        await moduleRepository.UnloadModulesAsync(pluginContext, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc/>
+    async Task IModuleRepository<TContract>.LoadModulesAsync(
+        IPluginContext<TContract> pluginContext,
+        CancellationToken cancellationToken)
+    {
+        await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            _logger = logger;
-            _interactionService = interactionService;
+            await LoadModulesCoreAsync(pluginContext, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
 
-            _registry = new();
-            _providers = new();
+    /// <inheritdoc/>
+    async Task IModuleRepository<TContract>.UnloadModulesAsync(
+        IPluginContext<TContract> pluginContext,
+        CancellationToken cancellationToken)
+    {
+        await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await UnloadModulesCoreAsync(pluginContext, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
 
-            _subscription = pluginLoader.Subscribe(this);
+    /// <inheritdoc/>
+    async Task IModuleRepository.SyncCommandsAsync(
+        UInt64? guildId,
+        CancellationToken cancellationToken)
+    {
+        await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await SyncCommandsCoreAsync(guildId, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
+
+    /// <inheritdoc/>
+    void IDisposable.Dispose()
+    {
+        _subscription.Dispose();
+        _syncLock.Dispose();
+    }
+
+    /// <summary>
+    /// Discovers, registers, and tracks interaction modules from the provided plugin context without acquiring <see cref="_syncLock"/>.
+    /// </summary>
+    /// <param name="pluginContext">The isolated plugin context containing the discovered types and scoped service provider.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A <see cref="Task"/> that represents the asynchronous load and registration operation.</returns>
+    private async Task LoadModulesCoreAsync(IPluginContext<TContract> pluginContext, CancellationToken cancellationToken)
+    {
+        // Idempotent reload guard: unload existing modules if this plugin is already registered
+        if (_moduleRegistry.ContainsPlugin(pluginContext.Id))
+        {
+            if (_logger.IsEnabled(LogLevel.Warning))
+            {
+                _logger.Log(LogLevel.Warning,
+                    "Plugin '{PluginId}' is already registered; unloading existing modules before reloading.",
+                    pluginContext.Id);
+            }
+
+            // Unload the plugin context
+            await UnloadModulesCoreAsync(pluginContext, cancellationToken).ConfigureAwait(false);
         }
 
-        /// <inheritdoc/>
-        void IDisposable.Dispose()
-        {
-            _subscription.Dispose();
-        }
+        // Construct a collection to track successfully loaded modules for the provided plugin context
+        IList<ModuleInfo> loadedModules = [];
 
-        /// <inheritdoc/>
-        async ValueTask IPluginLifecycleHandler<TContract>.OnLoadedAsync(IPluginContext<TContract> pluginContext, CancellationToken cancellationToken)
+        try
         {
-            IModuleRepository<TContract> moduleRepository = this;
-            await moduleRepository.LoadModulesAsync(pluginContext, cancellationToken).ConfigureAwait(false);
-        }
-
-        /// <inheritdoc/>
-        async ValueTask IPluginLifecycleHandler<TContract>.OnUnloadingAsync(IPluginContext<TContract> pluginContext, CancellationToken cancellationToken)
-        {
-            IModuleRepository<TContract> moduleRepository = this;
-            await moduleRepository.UnloadModulesAsync(pluginContext, cancellationToken).ConfigureAwait(false);
-        }
-
-        /// <inheritdoc/>
-        async Task IModuleRepository<TContract>.LoadModulesAsync(IPluginContext<TContract> pluginContext, CancellationToken cancellationToken)
-        {
-            // Construct a collection to track successfully loaded modules for the provided plugin context
-            IList<ModuleInfo> loadedModules = [];
-
             // Iterate over the collection of types from the plugin context
             foreach (Type type in pluginContext.Types)
             {
                 // Throw if cancellation is requested
                 cancellationToken.ThrowIfCancellationRequested();
 
-                try
+                // If the type is a submodule (grouped command/etc)
+                if (IsNestedModuleSubgroup(type))
                 {
-                    // Add the provided type as a module and provide the plugin context's service provider
-                    ModuleInfo moduleInfo = await _interactionService.AddModuleAsync(type, pluginContext.Provider)
-                        .ConfigureAwait(false);
+                    if (_logger.IsEnabled(LogLevel.Debug))
+                    {
+                        _logger.Log(LogLevel.Debug,
+                            "Skipping nested submodule '{Type}' from plugin '{PluginId}' because its declaring module '{DeclaringType}' registers it",
+                            type.FullName, pluginContext.Id, type.DeclaringType!.FullName);
+                    }
 
-                    // Add the received module info to the list of loaded modules
-                    loadedModules.Add(moduleInfo);
+                    // Skip the type
+                    continue;
+                }
 
-                    // Add the plugin context's service provider to the provider registry
-                    _providers.TryAdd(moduleInfo, pluginContext.Provider);
-                }
-                catch (Exception exception)
-                {
-                    if (_logger.IsEnabled(LogLevel.Error))
-                        _logger.Log(LogLevel.Error, exception, "Failed to add '{type}' from plugin '{pluginId}'", type.Name, pluginContext.Id);
-                }
+                // Add the provided type as a module and provide the plugin context's service provider
+                ModuleInfo moduleInfo = await _interactionService.AddModuleAsync(type, pluginContext.Provider)
+                    .ConfigureAwait(false);
+
+                // Add the received module info to the list of loaded modules
+                loadedModules.Add(moduleInfo);
+
+                // Track the module's service provider and declaring type in the registry
+                _moduleRegistry.TrackModule(moduleInfo, pluginContext.Provider, type);
             }
 
             // Try to add the plugin context's loaded modules to the registry
-            if (_registry.TryAdd(pluginContext.Id, loadedModules) is false)
+            if (!_moduleRegistry.TryAddPlugin(pluginContext.Id, loadedModules))
             {
                 if (_logger.IsEnabled(LogLevel.Error))
-                    _logger.Log(LogLevel.Error, "Failed to register loaded modules from plugin '{pluginId}'", pluginContext.Id);
+                {
+                    _logger.Log(LogLevel.Error,
+                        "Failed to register loaded modules from plugin '{pluginId}'; rolling back", pluginContext.Id);
+                }
 
+                await RollbackLoadedModulesAsync(pluginContext, loadedModules).ConfigureAwait(false);
                 return;
             }
+        }
+        catch (OperationCanceledException)
+        {
+            await RollbackLoadedModulesAsync(pluginContext, loadedModules).ConfigureAwait(false);
+            throw;
+        }
+        catch (Exception exception)
+        {
+            if (_logger.IsEnabled(LogLevel.Error))
+            {
+                _logger.Log(LogLevel.Error, exception,
+                    "Failed to load modules from plugin '{PluginId}'; rolling back {Count} module(s)", pluginContext.Id,
+                    loadedModules.Count);
+            }
 
-            if (_logger.IsEnabled(LogLevel.Information))
-                _logger.Log(LogLevel.Information, "Successfully added {count} modules from plugin '{pluginId}'", loadedModules.Count, pluginContext.Id);
+            await RollbackLoadedModulesAsync(pluginContext, loadedModules).ConfigureAwait(false);
+            throw;
         }
 
-        /// <inheritdoc/>
-        async Task IModuleRepository<TContract>.UnloadModulesAsync(IPluginContext<TContract> pluginContext, CancellationToken cancellationToken)
+        if (_logger.IsEnabled(LogLevel.Information))
+            _logger.Log(LogLevel.Information, "Successfully added {count} modules from plugin '{pluginId}'",
+                loadedModules.Count, pluginContext.Id);
+
+        await LogLoadTimeConflictsAsync(pluginContext.Id, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Unregisters and cleans up interaction modules associated with the provided plugin context without acquiring <see cref="_syncLock"/>.
+    /// </summary>
+    /// <param name="pluginContext">The plugin context whose associated modules should be removed from the host.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A <see cref="Task"/> that represents the asynchronous unload and cleanup operation.</returns>
+    private async Task UnloadModulesCoreAsync(IPluginContext<TContract> pluginContext, CancellationToken cancellationToken)
+    {
+        Int32 removedCount = 0;
+
+        // Try to remove the plugin context's loaded modules from the registry
+        if (_moduleRegistry.TryRemovePlugin(pluginContext.Id, out IList<ModuleInfo>? loadedModules))
         {
-            // Try to remove the plugin context's loaded modules from the registry
-            if (_registry.TryRemove(pluginContext.Id, out IList<ModuleInfo>? loadedModules) is false)
-            {
-                if (_logger.IsEnabled(LogLevel.Error))
-                    _logger.Log(LogLevel.Error, "Failed to unregister loaded modules from plugin '{pluginId}'", pluginContext.Id);
-
-                return;
-            }
-
-            // Iterate over the collection of module info instances from the registry
             foreach (ModuleInfo loadedModule in loadedModules)
             {
-                // Throw if cancellation is requested
                 cancellationToken.ThrowIfCancellationRequested();
 
                 try
                 {
-                    // Remove the plugin context's service provider from the provider registry
-                    _providers.TryRemove(loadedModule, out IServiceProvider? provider);
-
-                    // Remove the module from the interaction service
+                    _moduleRegistry.UntrackModule(loadedModule);
                     await _interactionService.RemoveModuleAsync(loadedModule).ConfigureAwait(false);
+                    removedCount++;
                 }
                 catch (Exception exception)
                 {
                     if (_logger.IsEnabled(LogLevel.Error))
-                        _logger.Log(LogLevel.Error, exception, "Failed to remove '{module}' from plugin '{pluginId}'", loadedModule.Name, pluginContext.Id);
+                    {
+                        _logger.Log(LogLevel.Error, exception, "Failed to remove '{ModuleName}' from plugin '{PluginId}'",
+                            loadedModule.Name, pluginContext.Id);
+                    }
                 }
             }
-
-            if (_logger.IsEnabled(LogLevel.Information))
-                _logger.Log(LogLevel.Information, "Successfully removed {count} modules from plugin '{pluginId}'", loadedModules.Count, pluginContext.Id);
+        }
+        else if (_logger.IsEnabled(LogLevel.Warning))
+        {
+            _logger.Log(LogLevel.Warning, "No tracked modules found in registry for '{PluginId}'; running orphan sweep",
+                pluginContext.Id);
         }
 
-        /// <inheritdoc/>
-        async Task IModuleRepository.SyncCommandsAsync(UInt64? guildId, CancellationToken cancellationToken)
+        // Sweep any remaining untracked/rogue ModuleInfo instances belonging to the unloading plugin
+        Int32 orphanCount = await SweepOrphanModulesAsync(pluginContext).ConfigureAwait(false);
+
+        if (_logger.IsEnabled(LogLevel.Information))
         {
-            // Try to sync commands stored in the interaction service
+            _logger.Log(LogLevel.Information,
+                "Successfully removed {RemovedCount} tracked and {OrphanCount} orphan module(s) from plugin '{PluginId}'",
+                removedCount, orphanCount, pluginContext.Id);
+        }
+    }
+
+    /// <summary>
+    /// Validates and synchronizes currently loaded interaction modules with the Discord API without acquiring <see cref="_syncLock"/>.
+    /// </summary>
+    /// <param name="guildId">The optional Discord guild identifier, or <see langword="null"/> for global registration.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A <see cref="Task"/> that represents the asynchronous sync operation.</returns>
+    private async Task SyncCommandsCoreAsync(UInt64? guildId, CancellationToken cancellationToken)
+    {
+        // Throw if cancellation is requested before we start
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Validate tracked command state
+        await _moduleValidator.ValidateBeforeSyncAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        // Try to sync commands stored in the interaction service
+        try
+        {
+            if (guildId.HasValue)
+            {
+                await _interactionService.RegisterCommandsToGuildAsync(guildId.Value, deleteMissing: true)
+                    .ConfigureAwait(false);
+
+                if (_logger.IsEnabled(LogLevel.Information))
+                    _logger.Log(LogLevel.Information, "Successfully synchronized slash commands to guild '{guildId}'.",
+                        guildId.Value);
+            }
+            else
+            {
+                // Sync globally (can take up to an hour to cache on Discord's end)
+                await _interactionService.RegisterCommandsGloballyAsync(deleteMissing: true)
+                    .ConfigureAwait(false);
+
+                if (_logger.IsEnabled(LogLevel.Information))
+                    _logger.Log(LogLevel.Information, "Successfully synchronized slash commands globally.");
+            }
+        }
+        catch (Exception exception)
+        {
+            if (_logger.IsEnabled(LogLevel.Error))
+                _logger.Log(LogLevel.Error, exception, "Failed to synchronize commands with the Discord API.");
+
+            // Re-throw
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Rolls back partially loaded interaction modules from both the module registry and Discord's interaction service,
+    /// and sweeps any untracked modules left behind by a failed <see cref="InteractionService.AddModuleAsync"/> call.
+    /// </summary>
+    /// <param name="pluginContext">The plugin context being rolled back.</param>
+    /// <param name="loadedModules">The modules added prior to failure or cancellation.</param>
+    /// <returns>A <see cref="Task"/> that represents the asynchronous rollback operation.</returns>
+    private async Task RollbackLoadedModulesAsync(
+        IPluginContext<TContract> pluginContext,
+        IList<ModuleInfo> loadedModules)
+    {
+        foreach (ModuleInfo moduleInfo in loadedModules)
+        {
             try
             {
-                // Throw if cancellation is requested before we start
-                cancellationToken.ThrowIfCancellationRequested();
+                _moduleRegistry.UntrackModule(moduleInfo);
+                await _interactionService.RemoveModuleAsync(moduleInfo).ConfigureAwait(false);
+            }
+            catch (Exception rollbackException)
+            {
+                if (_logger.IsEnabled(LogLevel.Warning))
+                {
+                    _logger.Log(LogLevel.Warning, rollbackException,
+                        "Failed to rollback module '{ModuleName}' during cleanup", moduleInfo.Name);
+                }
+            }
+        }
 
-                if (guildId.HasValue)
-                {
-                    await _interactionService.RegisterCommandsToGuildAsync(guildId.Value, deleteMissing: true)
-                        .ConfigureAwait(false);
-                    
-                    if (_logger.IsEnabled(LogLevel.Information))
-                        _logger.Log(LogLevel.Information, "Successfully synchronized slash commands to guild '{guildId}'.", guildId.Value);
-                }
-                else
-                {
-                    // Sync globally (can take up to an hour to cache on Discord's end)
-                    await _interactionService.RegisterCommandsGloballyAsync(deleteMissing: true)
-                        .ConfigureAwait(false);
-                    
-                    if (_logger.IsEnabled(LogLevel.Information))
-                        _logger.Log(LogLevel.Information, "Successfully synchronized slash commands globally.");
-                }
+        await SweepOrphanModulesAsync(pluginContext).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Logs warnings at load time if the newly registered plugin introduces top-level command collisions.
+    /// </summary>
+    /// <param name="pluginId">The identifier of the newly loaded plugin.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A <see cref="Task"/> that represents the asynchronous validation check.</returns>
+    private async Task LogLoadTimeConflictsAsync(String pluginId, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<CommandConflict> conflicts = await _moduleValidator
+            .ValidateCommandsAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        foreach (CommandConflict conflict in conflicts)
+        {
+            Boolean involvesLoadedPlugin = conflict.Sources
+                .Any((LoadedCommandMetadata source) => String.Equals(source.PluginId, pluginId, StringComparison.Ordinal));
+
+            if (!involvesLoadedPlugin)
+            {
+                continue;
+            }
+
+            if (_logger.IsEnabled(LogLevel.Warning))
+            {
+                IEnumerable<String> sources = conflict.Sources
+                    .Select((LoadedCommandMetadata source) => $"{source.ModuleName} (PluginId={source.PluginId ?? "Untracked"})");
+
+                _logger.Log(LogLevel.Warning,
+                    "Loaded plugin '{PluginId}' introduces a command conflict: {CommandType} '/{CommandName}' across [{Sources}]",
+                    pluginId, conflict.CommandType, conflict.CommandName, String.Join(", ", sources));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Scans <see cref="InteractionService.Modules"/> for any remaining untracked modules originating from the
+    /// specified plugin context, logs a warning, and removes them so the plugin's load context can unload cleanly.
+    /// </summary>
+    /// <param name="pluginContext">The unloading or rolling-back plugin context.</param>
+    /// <returns>The number of orphan modules removed.</returns>
+    private async Task<Int32> SweepOrphanModulesAsync(IPluginContext<TContract> pluginContext)
+    {
+        HashSet<String> pluginTypeNames = pluginContext.Types
+            .Select((Type type) => type.Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+        List<ModuleInfo> snapshot = [.. _interactionService.Modules];
+        Int32 orphanCount = 0;
+
+        foreach (ModuleInfo moduleInfo in snapshot)
+        {
+            Boolean isUntrackedPluginModule = !_moduleRegistry.IsTracked(moduleInfo) &&
+                                              pluginTypeNames.Contains(moduleInfo.Name);
+
+            if (!isUntrackedPluginModule)
+            {
+                continue;
+            }
+
+            if (_logger.IsEnabled(LogLevel.Warning))
+            {
+                _logger.Log(LogLevel.Warning,
+                    "Found orphan module '{ModuleName}' during unload of plugin '{PluginId}'; removing it",
+                    moduleInfo.Name, pluginContext.Id);
+            }
+
+            try
+            {
+                _moduleRegistry.UntrackModule(moduleInfo);
+                await _interactionService.RemoveModuleAsync(moduleInfo).ConfigureAwait(false);
+                orphanCount++;
             }
             catch (Exception exception)
             {
                 if (_logger.IsEnabled(LogLevel.Error))
-                    _logger.Log(LogLevel.Error, exception, "Failed to synchronize commands with the Discord API.");
-
-                // Re-throw
-                throw;
+                {
+                    _logger.Log(LogLevel.Error, exception,
+                        "Failed to remove orphan module '{ModuleName}' from plugin '{PluginId}'", moduleInfo.Name,
+                        pluginContext.Id);
+                }
             }
         }
 
-        /// <inheritdoc/>
-        Task<IServiceProvider> IModuleRegistry.GetServiceProviderAsync(ModuleInfo moduleInfo, CancellationToken cancellationToken)
-        {
-            // Try to get the module info's service provided from the provider registry
-            if (_providers.TryGetValue(moduleInfo, out IServiceProvider? serviceProvider) is false)
-                throw new InvalidOperationException($"Could not determine {nameof(IServiceProvider)} for module {moduleInfo.Name}");
+        return orphanCount;
+    }
 
-            // Return the service provider
-            return Task.FromResult(serviceProvider);
-        }
+    /// <summary>
+    /// Determines whether the specified module <see cref="Type"/> is a nested submodule whose declaring type
+    /// is also an interaction module (and therefore already discovered by Discord.Net when loading the parent).
+    /// </summary>
+    /// <param name="type">The candidate module CLR type.</param>
+    /// <returns><see langword="true"/> if the type is a nested submodule; otherwise, <see langword="false"/>.</returns>
+    private static Boolean IsNestedModuleSubgroup(Type type)
+    {
+        return type is { IsNested: true, DeclaringType: not null } &&
+               typeof(IInteractionModuleBase).IsAssignableFrom(type.DeclaringType);
     }
 }

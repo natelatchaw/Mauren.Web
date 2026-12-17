@@ -1,4 +1,6 @@
-﻿namespace Mauren.Discord.Application.Features.Plugins
-{
-    public record GetGuildsQuery();
-}
+﻿namespace Mauren.Discord.Application.Features.Plugins;
+
+/// <summary>
+/// Represents a query to retrieve all Discord guilds available to plugins.
+/// </summary>
+public record GetGuildsQuery();

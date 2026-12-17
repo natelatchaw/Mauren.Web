@@ -1,0 +1,44 @@
+name: Publish Plugin Schemas
+
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "v[0-9]+.[0-9]+.[0-9]+*" ]
+    paths:
+      - "schemas/**"
+      - "Directory.Build.props"
+      - ".github/workflows/pages-schemas.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-schemas:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve schema version & validate JSON
+        id: meta
+        run: |
+          python3 -m json.tool schemas/plugin.schema.json > /dev/null
+          VERSION_PREFIX=$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' Directory.Build.props | tr -d '[:space:]')
+          MAJOR_MINOR=$(echo "$VERSION_PREFIX" | awk -F. '{print "v" $1 "." $2}')
+          echo "major_minor=$MAJOR_MINOR" >> "$GITHUB_OUTPUT"
+
+      - name: Stage versioned & latest schema outputs
+        run: |
+          mkdir -p "_site/schemas/${{ steps.meta.outputs.major_minor }}" "_site/schemas/latest"
+          cp schemas/plugin.schema.json "_site/schemas/${{ steps.meta.outputs.major_minor }}/plugin.schema.json"
+          cp schemas/plugin.schema.json "_site/schemas/latest/plugin.schema.json"
+
+      - name: Deploy schemas to GitHub Pages (gh-pages)
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./_site
+          keep_files: true
+          commit_message: "Publish plugin schema ${{ steps.meta.outputs.major_minor }}"

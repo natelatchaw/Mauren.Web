@@ -1,277 +1,498 @@
-﻿using Mauren.Discord.Application.Abstractions;
-using Mauren.Discord.Application.Abstractions.Plugins;
-using Mauren.Discord.Core;
-using Mauren.Extensions.Plugins.Abstractions;
-using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Logging;
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Mauren.Discord.Application.Abstractions;
+using Mauren.Discord.Application.Abstractions.Plugins;
+using Mauren.Discord.Core;
+using Mauren.Extensions.Plugins;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
 
-namespace Mauren.Discord.Infrastructure.Plugins
+namespace Mauren.Discord.Infrastructure.Plugins;
+
+/// <summary>
+/// Manages plugin assembly discovery, loading, unloading, and metadata retrieval.
+/// </summary>
+/// <typeparam name="TContract">The plugin contract type.</typeparam>
+internal class PluginRepository<TContract> : IPluginRepository<TContract>, IDisposable
 {
-    /// <inheritdoc/>
-    internal class PluginRepository<TContract> : IPluginRepository<TContract>
+    /// <summary>
+    /// Filename of the plugin manifest used to determine package completeness during startup scanning.
+    /// </summary>
+    private const String ManifestFilename = JsonManifestParser.ManifestFilename;
+
+    /// <summary>
+    /// Logger instance for plugin lifecycle diagnostics.
+    /// </summary>
+    private readonly ILogger<PluginRepository<TContract>> _logger;
+
+    /// <summary>
+    /// Factory providing the file provider rooted at the plugin directory.
+    /// </summary>
+    private readonly IPluginFileProviderFactory _fileProviderFactory;
+
+    /// <summary>
+    /// Underlying plugin loader managing isolated assembly load contexts.
+    /// </summary>
+    private readonly IPluginLoader<TContract> _pluginLoader;
+
+    /// <summary>
+    /// Parser responsible for reading <c>plugin.json</c> and resolving icon URIs.
+    /// </summary>
+    private readonly IManifestParser _manifestParser;
+
+    /// <summary>
+    /// Thread-safe registry mapping loaded plugin IDs to their registrations.
+    /// </summary>
+    private readonly ConcurrentDictionary<String, PluginRegistration> _registry;
+
+    /// <summary>
+    /// Serializes plugin repository lifecycle operations.
+    /// </summary>
+    private readonly SemaphoreSlim _syncLock = new(1, 1);
+
+    /// <summary>
+    /// Initializes a new instance of <see cref="PluginRepository{TContract}"/>.
+    /// </summary>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="fileProviderFactory">The plugin file provider factory.</param>
+    /// <param name="pluginLoader">The plugin loader.</param>
+    /// <param name="manifestParser">The manifest parser.</param>
+    public PluginRepository(ILogger<PluginRepository<TContract>> logger, IPluginFileProviderFactory fileProviderFactory,
+        IPluginLoader<TContract> pluginLoader, IManifestParser manifestParser)
     {
-        private readonly ILogger<PluginRepository<TContract>> _logger;
-        private readonly IPluginFileProviderFactory _fileProviderFactory;
-        private readonly IPluginLoader<TContract> _pluginLoader;
-        private readonly ConcurrentDictionary<IFileInfo, PluginRegistration> _registry;
-        private readonly JsonSerializerOptions _serializerOptions;
+        _logger = logger;
+        _fileProviderFactory = fileProviderFactory;
+        _pluginLoader = pluginLoader;
+        _manifestParser = manifestParser;
 
-        public PluginRepository(ILogger<PluginRepository<TContract>> logger, IPluginFileProviderFactory fileProviderFactory,
-            IPluginLoader<TContract> pluginLoader)
+        _registry = new ConcurrentDictionary<String, PluginRegistration>(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <inheritdoc/>
+    async Task IPluginRepository.InitializeAsync(CancellationToken cancellationToken)
+    {
+        await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            _logger = logger;
-            _fileProviderFactory = fileProviderFactory;
-            _pluginLoader = pluginLoader;
+            await InitializeCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
 
-            _registry = new();
-            _serializerOptions = new()
-            {
-                PropertyNameCaseInsensitive = true,
-            };
+    /// <inheritdoc/>
+    async Task IPluginRepository.LoadAsync(String subpath, CancellationToken cancellationToken)
+    {
+        await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await LoadCoreAsync(subpath, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
+
+    /// <inheritdoc/>
+    async Task IPluginRepository.UnloadAsync(String subpath, CancellationToken cancellationToken)
+    {
+        await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await UnloadCoreAsync(subpath, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
+
+    /// <inheritdoc/>
+    async Task IPluginRepository.UnloadAllAsync(CancellationToken cancellationToken)
+    {
+        await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await UnloadAllCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
+
+    /// <inheritdoc/>
+    async Task<PluginManifest> IPluginRepository.GetMetadata(String pluginId, CancellationToken cancellationToken)
+    {
+        // Try to get the plugin registration by its identifier
+        if (!_registry.TryGetValue(pluginId, out PluginRegistration? registration))
+        {
+            throw new InvalidOperationException($"Lookup failed for plugin '{pluginId}'");
         }
 
-        /// <inheritdoc/>
-        async Task IPluginRepository.LoadAsync(String subpath, CancellationToken cancellationToken)
+        // If the registration subpath is null or whitespace
+        if (String.IsNullOrWhiteSpace(registration.Subpath))
         {
-            // Get the current file provider from the factory
-            IFileProvider fileProvider = _fileProviderFactory.GetProvider();
+            throw new InvalidOperationException($"Invalid subpath provided for plugin '{pluginId}'");
+        }
 
-            // Enumerate the directory at the provided subpath
-            IDirectoryContents contents = fileProvider.GetDirectoryContents(subpath);
+        // Get the current file provider from the factory
+        IFileProvider fileProvider = _fileProviderFactory.GetProvider();
 
-            // Enumerate all DLL files in the provided directory
-            IEnumerable<IFileInfo> files = contents
-                // Filter to non-directory items
-                .Where((IFileInfo fileInfo) => fileInfo.IsDirectory is false)
-                // Filter to files that have an extension
-                .Where((IFileInfo fileInfo) => fileInfo.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
+        // Parse the manifest's metadata
+        PluginMetadata? metadata = await _manifestParser
+            .ParseMetadataAsync(fileProvider, registration.Subpath, cancellationToken)
+            .ConfigureAwait(false);
 
-            // Iterate over enumerated files
-            foreach (IFileInfo file in files)
+        return new PluginManifest
+        {
+            Id = registration.Id,
+            Subpath = registration.Subpath,
+            Metadata = metadata,
+        };
+    }
+
+    /// <inheritdoc/>
+    async Task<IEnumerable<PluginManifest>> IPluginRepository.GetAllMetadata(CancellationToken cancellationToken)
+    {
+        // Construct a collection to store retrieved plugin metadata
+        IList<PluginManifest> results = [];
+
+        // Iterate over the stored registry values
+        foreach (PluginRegistration registration in _registry.Values)
+        {
+            // If the registration does not contain the plugin context identifier, skip it
+            if (registration.Id is not { } pluginId) continue;
+
+            try
             {
-                try
-                {
-                    // Load the file as a plugin and retrieve the plugin context identifier
-                    String pluginId = await _pluginLoader.LoadAsync(file, cancellationToken).ConfigureAwait(false);
+                // Get the concrete implementation as the interface
+                IPluginRepository pluginRepository = this;
 
-                    // Create a new registration for the loaded plugin
-                    PluginRegistration registration = new() { Id = pluginId, Subpath = subpath, FileInfo = file };
-
-                    // Try to add the plugin registration by its file info
-                    _registry.TryAdd(file, registration);
-                }
-                catch (Exception exception)
-                {
-                    if (_logger.IsEnabled(LogLevel.Debug))
-                        _logger.Log(LogLevel.Debug, exception, "Load failed for file '{file}'", file.Name);
-                }
+                // Delegate to the singular metadata retrieval method
+                PluginManifest pluginManifest = await pluginRepository.GetMetadata(pluginId, cancellationToken).ConfigureAwait(false);
+                // Add the retrieved metadata to the collection
+                results.Add(pluginManifest);
+            }
+            catch (Exception exception)
+            {
+                if (_logger.IsEnabled(LogLevel.Debug))
+                    _logger.Log(LogLevel.Debug, exception, "Failed to retrieve metadata for plugin '{pluginId}' during bulk fetch", pluginId);
             }
         }
 
-        /// <inheritdoc/>
-        async Task IPluginRepository.UnloadAsync(String subpath, CancellationToken cancellationToken)
-        {
-            // Enumerate all registered files that match the provided subpath
-            IEnumerable<IFileInfo> files = _registry
-                // Filter to entries where the plugin registration's subpath matches the provided subpath
-                .Where((KeyValuePair<IFileInfo, PluginRegistration> entry) => entry.Value.Subpath.Equals(subpath, StringComparison.OrdinalIgnoreCase))
-                // Map each entry to its key
-                .Select((KeyValuePair<IFileInfo, PluginRegistration> entry) => entry.Key);
+        // Return plugin metadata collection
+        return results;
+    }
 
-            // Iterate over enumerated files
-            foreach (IFileInfo file in files)
+    /// <inheritdoc/>
+    Task<IReadOnlyList<String>> IPluginRepository.FindConflictingSubpathsAsync(String subpath,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        IFileProvider fileProvider = _fileProviderFactory.GetProvider();
+        IDirectoryContents directoryContents = fileProvider.GetDirectoryContents(subpath);
+
+        // .deps.json filenames identify entry-point assemblies without loading any DLLs
+        HashSet<String> candidateAssemblyNames = directoryContents
+            .Where(fileInfo => !fileInfo.IsDirectory)
+            .Where(fileInfo => fileInfo.Name.EndsWith(".deps.json", StringComparison.OrdinalIgnoreCase))
+            .Select(fileInfo => fileInfo.Name[..^".deps.json".Length])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (candidateAssemblyNames.Count == 0)
+        {
+            return Task.FromResult<IReadOnlyList<String>>([]);
+        }
+
+        IReadOnlyList<String> conflictingSubpaths = _registry.Values
+            .Where(registration => !String.Equals(registration.Subpath, subpath, StringComparison.OrdinalIgnoreCase))
+            .Where(registration => candidateAssemblyNames.Contains(registration.EntryAssemblyName))
+            .Select(registration => registration.Subpath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return Task.FromResult(conflictingSubpaths);
+    }
+
+    /// <inheritdoc/>
+    void IDisposable.Dispose()
+    {
+        _syncLock.Dispose();
+    }
+
+    /// <summary>
+    /// Scans the root plugins directory and all subdirectories for plugins without acquiring <see cref="_syncLock"/>.
+    /// </summary>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A <see cref="Task"/> that represents the asynchronous initialization operation.</returns>
+    private async Task InitializeCoreAsync(CancellationToken cancellationToken)
+    {
+        // Get the current file provider from the factory
+        IFileProvider fileProvider = _fileProviderFactory.GetProvider();
+
+        // Sweep tombstone directories
+        await SweepTombstoneDirectoriesAsync(fileProvider).ConfigureAwait(false);
+
+        // Enumerate the root directory
+        IDirectoryContents contents = fileProvider.GetDirectoryContents(String.Empty);
+
+        try
+        {
+            // Load any plugins sitting directly in the root folder (subpath = "")
+            await LoadCoreAsync(String.Empty, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            if (_logger.IsEnabled(LogLevel.Debug))
             {
+                _logger.Log(LogLevel.Debug, exception, "No root-level plugins loaded during initialization");
+            }
+        }
+
+        // Order non-tombstone subdirectories so complete (plugin.json present) and newest folders load first
+        List<IFileInfo> directories = contents
+            // Filter to non-tombstone directories only
+            .Where(fileInfo => fileInfo.IsDirectory &&
+                               !fileInfo.Name.StartsWith(PluginArchiveManager.TombstonePrefix, StringComparison.OrdinalIgnoreCase))
+            // Order so directories with plugin.json come first
+            .OrderByDescending(directory => fileProvider.GetFileInfo($"{directory.Name}/{ManifestFilename}").Exists)
+            // Order by directory modification timestamp descending
+            .ThenByDescending(directory => directory.LastModified)
+            .ToList();
+
+        // Iterate over the collection of subdirectories
+        foreach (IFileInfo directory in directories)
+        {
+            try
+            {
+                // Load the plugins found inside the subdirectory using its folder name as the subpath
+                await LoadCoreAsync(directory.Name, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                if (_logger.IsEnabled(LogLevel.Debug))
+                    _logger.Log(LogLevel.Debug, exception, "Failed to initialize plugins in subdirectory '{directory}'", directory.Name);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Scans and registers plugins at <paramref name="subpath"/> without acquiring <see cref="_syncLock"/>.
+    /// </summary>
+    /// <param name="subpath">The relative plugin directory subpath.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A <see cref="Task"/> that represents the asynchronous load operation.</returns>
+    private async Task LoadCoreAsync(String subpath, CancellationToken cancellationToken)
+    {
+        // Get the current file provider from the factory
+        IFileProvider fileProvider = _fileProviderFactory.GetProvider();
+
+        // Snapshot existing plugin identifiers
+        HashSet<String> existingPluginIds = _pluginLoader.Plugins
+            .Select(pluginContext => pluginContext.Id)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // Scan the file provider at the subpath for plugins
+        await _pluginLoader.ScanAsync(fileProvider, subpath, cancellationToken).ConfigureAwait(false);
+
+        // Determine loaded plugin contexts
+        List<IPluginContext<TContract>> loadedPluginContexts = _pluginLoader.Plugins
+            // Filter existing plugin IDs from all loaded plugin contexts 
+            .Where(pluginContext => !existingPluginIds.Contains(pluginContext.Id))
+            // Snapshot with a list
+            .ToList();
+
+        if (loadedPluginContexts.Count == 0)
+        {
+            throw new InvalidOperationException($"No valid plugins were found in '{subpath}'");
+        }
+
+        Int32 registeredPluginContextCount = 0;
+        String? duplicateMessage = null;
+
+        // Iterate over loaded plugin contexts
+        foreach (IPluginContext<TContract> pluginContext in loadedPluginContexts)
+        {
+            String entryAssemblyName = GetEntryAssemblyName(pluginContext);
+
+            PluginRegistration? existing = _registry.Values.FirstOrDefault(registration =>
+                !String.Equals(registration.Id, pluginContext.Id, StringComparison.OrdinalIgnoreCase) &&
+                String.Equals(registration.EntryAssemblyName, entryAssemblyName, StringComparison.OrdinalIgnoreCase));
+
+            if (existing is not null)
+            {
+                if (_logger.IsEnabled(LogLevel.Warning))
+                {
+                    _logger.Log(LogLevel.Warning,
+                        "Skipping duplicate plugin assembly '{AssemblyName}' in '{Subpath}': already loaded from '{ExistingSubpath}'",
+                        entryAssemblyName, subpath, existing.Subpath);
+                }
+
+                await _pluginLoader.UnloadAsync(pluginContext.Id, CancellationToken.None).ConfigureAwait(false);
+                duplicateMessage ??= $"Plugin assembly '{entryAssemblyName}' is already loaded from '{existing.Subpath}'";
+                continue;
+            }
+
+            // Initialize a plugin registration from the loaded plugin context
+            PluginRegistration pluginRegistration = new()
+            {
+                Id = pluginContext.Id,
+                Subpath = subpath,
+                FileInfo = pluginContext.SourceFile,
+                EntryAssemblyName = entryAssemblyName,
+            };
+
+            _registry[pluginContext.Id] = pluginRegistration;
+            registeredPluginContextCount++;
+        }
+
+        if (registeredPluginContextCount == 0 && duplicateMessage is not null)
+        {
+            throw new InvalidOperationException(duplicateMessage);
+        }
+    }
+
+    /// <summary>
+    /// Unloads all plugins registered under <paramref name="subpath"/> without acquiring <see cref="_syncLock"/>.
+    /// </summary>
+    /// <param name="subpath">The relative plugin directory subpath.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A <see cref="Task"/> that represents the asynchronous unload operation.</returns>
+    private async Task UnloadCoreAsync(String subpath, CancellationToken cancellationToken)
+    {
+        // Enumerate all registered files that match the provided subpath
+        List<String> pluginIds = _registry
+            // Filter to entries where the plugin registration's subpath matches the provided subpath
+            .Where(entry => entry.Value.Subpath.Equals(subpath, StringComparison.OrdinalIgnoreCase))
+            // Map each entry to its key
+            .Select(entry => entry.Key)
+            .ToList();
+
+        // Iterate over enumerated plugin IDs
+        foreach (String pluginId in pluginIds)
+        {
+            try
+            {
+                // Remove the entry from the registry using its exact key
+                if (!_registry.TryRemove(pluginId, out PluginRegistration? _))
+                {
+                    continue;
+                }
+
+                // Unload the plugin context by its identifier
+                await _pluginLoader.UnloadAsync(pluginId, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.Log(LogLevel.Debug, exception, "Unload failed for plugin '{PluginId}'", pluginId);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Unloads all registered plugins without acquiring <see cref="_syncLock"/>.
+    /// </summary>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A <see cref="Task"/> that represents the asynchronous unload operation.</returns>
+    private async Task UnloadAllCoreAsync(CancellationToken cancellationToken)
+    {
+        // Iterate over the collection of registered files
+        foreach (String pluginId in _registry.Keys.ToList())
+        {
+            try
+            {
+                // Try to remove the plugin registration by its ID
+                if (!_registry.TryRemove(pluginId, out PluginRegistration? _))
+                {
+                    continue;
+                }
+
+                // Unload the plugin context by its identifier
+                await _pluginLoader.UnloadAsync(pluginId, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.Log(LogLevel.Debug, exception, "Unload failed for plugin '{PluginId}'", pluginId);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Deletes any leftover quarantined tombstone directories from previous runs.
+    /// </summary>
+    /// <param name="fileProvider">The file provider rooted at the plugins directory.</param>
+    /// <returns>A <see cref="Task"/> representing the asynchronous sweep operation.</returns>
+    private Task SweepTombstoneDirectoriesAsync(IFileProvider fileProvider)
+    {
+        try
+        {
+            IEnumerable<String> tombstonePaths = fileProvider switch
+            {
+                PhysicalFileProvider physicalFileProvider => Directory.EnumerateDirectories(physicalFileProvider.Root,
+                    $"{PluginArchiveManager.TombstonePrefix}*", SearchOption.TopDirectoryOnly),
+                not null => fileProvider.GetDirectoryContents(String.Empty)
+                    .Where(directoryItem => directoryItem.IsDirectory)
+                    .Where(directoryItem => directoryItem.Name.StartsWith(PluginArchiveManager.TombstonePrefix,
+                        StringComparison.OrdinalIgnoreCase))
+                    .Where(directoryItem => !String.IsNullOrWhiteSpace(directoryItem.PhysicalPath))
+                    .Select(directoryItem => directoryItem.PhysicalPath!),
+                null => [],
+            };
+
+            foreach (String tombstonePath in tombstonePaths)
+            {
+                if (!Directory.Exists(tombstonePath))
+                {
+                    continue;
+                }
+
                 try
                 {
-                    // Remove the entry from the registry using its exact key
-                    if (_registry.TryRemove(file, out PluginRegistration? registration))
+                    Directory.Delete(tombstonePath, recursive: true);
+                }
+                catch (Exception exception)
+                {
+                    if (_logger.IsEnabled(LogLevel.Warning))
                     {
-                        // If the found plugin registration's identifier is null, skip it
-                        if (registration?.Id is not String pluginId) continue;
-
-                        // Unload the plugin context by its identifier
-                        await _pluginLoader.UnloadAsync(pluginId, cancellationToken).ConfigureAwait(false);
+                        _logger.Log(LogLevel.Warning, exception,
+                            "Failed to sweep tombstone plugin directory '{Directory}' during startup.",
+                            Path.GetFileName(tombstonePath));
                     }
                 }
-                catch (Exception exception)
-                {
-                    if (_logger.IsEnabled(LogLevel.Debug))
-                        _logger.Log(LogLevel.Debug, exception, "Unload failed for registration file '{file}'", file.Name);
-                }
             }
-        }
 
-        /// <inheritdoc/>
-        async Task IPluginRepository.InitializeAsync(CancellationToken cancellationToken)
+            return Task.CompletedTask;
+        }
+        catch (Exception exception)
         {
-            // Get the current file provider from the factory
-            IFileProvider fileProvider = _fileProviderFactory.GetProvider();
-
-            // Enumerate the root directory
-            IDirectoryContents contents = fileProvider.GetDirectoryContents(String.Empty);
-
-            // Get the concrete implementation as the interface
-            IPluginRepository pluginRepository = this;
-
-            // Load any plugins sitting directly in the root folder (subpath = "")
-            await pluginRepository.LoadAsync(String.Empty, cancellationToken).ConfigureAwait(false);
-
-            // Iterate over all subdirectories (where extracted plugins live)
-            IEnumerable<IFileInfo> directories = contents.Where((IFileInfo fileInfo) => fileInfo.IsDirectory);
-
-            // Iterate over the collection of subdirectories
-            foreach (IFileInfo directory in directories)
-            {
-                try
-                {
-                    // Load the plugins found inside the subdirectory using its folder name as the subpath
-                    await pluginRepository.LoadAsync(directory.Name, cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception exception)
-                {
-                    if (_logger.IsEnabled(LogLevel.Debug))
-                        _logger.Log(LogLevel.Debug, exception, "Failed to initialize plugins in subdirectory '{directory}'", directory.Name);
-                }
-            }
+            return Task.FromException(exception);
         }
+    }
 
-        /// <inheritdoc/>
-        async Task IPluginRepository.UnloadAllAsync(CancellationToken cancellationToken)
-        {
-            // Iterate over the collection of registered files
-            foreach (IFileInfo file in _registry.Keys)
-            {
-                try
-                {
-                    // Try to remove the plugin registration by its file info
-                    _registry.TryRemove(file, out PluginRegistration? registration);
-
-                    // If the found plugin registration's identifier is null, skip it
-                    if (registration?.Id is not String pluginId) continue;
-
-                    // Unload the plugin context by its identifier
-                    await _pluginLoader.UnloadAsync(pluginId, cancellationToken);
-                }
-                catch (Exception exception)
-                {
-                    if (_logger.IsEnabled(LogLevel.Debug))
-                        _logger.Log(LogLevel.Debug, exception, "Unload failed for file '{file}'", file.Name);
-                }
-            }
-        }
-
-        /// <inheritdoc/>
-        async Task<PluginMetadata> IPluginRepository.GetMetadata(String pluginId, CancellationToken cancellationToken)
-        {
-            // Query for the entry matching the provided plugin context identifier
-            KeyValuePair<IFileInfo, PluginRegistration>? entry = _registry
-                .Where((KeyValuePair<IFileInfo, PluginRegistration> entry) => entry.Value.Id.Equals(pluginId))
-                .Cast<KeyValuePair<IFileInfo, PluginRegistration>?>()
-                .SingleOrDefault();
-
-            // If the entry was missing or invalid
-            if (entry.HasValue is false)
-                throw new InvalidOperationException($"Lookup failed for plugin '{pluginId}'");
-
-            // Get the current file provider from the factory
-            IFileProvider fileProvider = _fileProviderFactory.GetProvider();
-
-            // Get the file from the entry
-            IFileInfo file = entry.Value.Key;
-
-            // Get the plugin registration from the entry
-            PluginRegistration registration = entry.Value.Value;
-
-            // If the entry's subpath is null/empty
-            if (String.IsNullOrWhiteSpace(registration.Subpath))
-                throw new InvalidOperationException($"Invalid subpath provided for plugin '{pluginId}'");
-
-            // Initialize a plugin metadata instance
-            PluginMetadata metadata = new()
-            {
-                Id = registration.Id,
-                Subpath = registration.Subpath,
-            };
-
-            // Get the expected path of the manifest JSON file
-            String manifestPath = String.Join('/', registration.Subpath, "manifest.json");
-            // Get the file information for the manifest JSON file
-            IFileInfo manifestFile = fileProvider.GetFileInfo(manifestPath);
-            // If the manifest JSON file exists
-            if (manifestFile.Exists)
-            {
-                // Try to deserialize the manifest file
-                try
-                {
-                    // Open a read stream for the manifest JSON file
-                    await using Stream stream = manifestFile.CreateReadStream();
-                    // Deserialize the manifest file stream to a plugin manifest instance
-                    PluginManifest? manifest = await JsonSerializer
-                        .DeserializeAsync<PluginManifest>(stream, _serializerOptions, cancellationToken)
-                        .ConfigureAwait(false);
-                    // Set the plugin metadata instance's manifest property
-                    metadata.Manifest = manifest;
-                }
-                catch (Exception exception)
-                {
-                    if (_logger.IsEnabled(LogLevel.Debug))
-                        _logger.Log(LogLevel.Debug, exception, "Failed to parse manifest for plugin '{pluginId}'", pluginId);
-                }
-            }
-
-            // Get the expected path of the icon PNG file
-            String iconPath = String.Join('/', registration.Subpath, "icon.png");
-            // Get the file information for the icon PNG file
-            IFileInfo iconFile = fileProvider.GetFileInfo(iconPath);
-            // Set the plugin metadata instance's icon property
-            metadata.Icon = iconFile.Exists switch
-            {
-                true => iconFile,
-                false => null,
-            };
-
-            return metadata;
-        }
-
-        /// <inheritdoc/>
-        async Task<IEnumerable<PluginMetadata>> IPluginRepository.GetAllMetadata(CancellationToken cancellationToken)
-        {
-            // Construct a collection to store retrieved plugin metadata
-            IList<PluginMetadata> results = [];
-
-            // Iterate over the stored registry values
-            foreach (PluginRegistration registration in _registry.Values)
-            {
-                // If the registration does not contain the plugin context identifier, skip it
-                if (registration.Id is not String pluginId) continue;
-
-                try
-                {
-                    // Get the concrete implementation as the interface
-                    IPluginRepository pluginRepository = this;
-
-                    // Delegate to the singular metadata retrieval method
-                    PluginMetadata pluginMetadata = await pluginRepository.GetMetadata(pluginId, cancellationToken).ConfigureAwait(false);
-                    // Add the retrieved metadata to the collection
-                    results.Add(pluginMetadata);
-                }
-                catch (Exception exception)
-                {
-                    if (_logger.IsEnabled(LogLevel.Debug))
-                        _logger.Log(LogLevel.Debug, exception, "Failed to retrieve metadata for plugin '{pluginId}' during bulk fetch", pluginId);
-                }
-            }
-
-            // Return plugin metadata collection
-            return results;
-        }
+    /// <summary>
+    /// Resolves the simple entry assembly name for the specified plugin context.
+    /// </summary>
+    /// <param name="pluginContext">The loaded plugin context.</param>
+    /// <returns>The simple assembly name, or the source filename without extension as a fallback.</returns>
+    private static String GetEntryAssemblyName(IPluginContext<TContract> pluginContext)
+    {
+        return pluginContext.EntryAssembly.GetName().Name
+            ?? Path.GetFileNameWithoutExtension(pluginContext.SourceFile.Name);
     }
 }

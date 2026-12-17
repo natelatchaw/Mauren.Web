@@ -8,7 +8,13 @@
 
   <ItemGroup>
     <PackageReference Include="Discord.Net.Core" Version="3.20.2" />
-    <PackageReference Include="Mauren.Extensions.Plugins.Abstractions" Version="0.1.4" />
+    <PackageReference Include="Mauren.Extensions.Plugins.Abstractions" Version="0.3.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>Mauren.Discord.Infrastructure.Tests</_Parameter1>
+    </AssemblyAttribute>
   </ItemGroup>
 
   <ItemGroup>

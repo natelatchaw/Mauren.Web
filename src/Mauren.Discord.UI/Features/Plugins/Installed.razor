@@ -18,11 +18,11 @@
     }
 
     @if (String.IsNullOrWhiteSpace(_errorMessage) is false)
-{
-    <Alert Variant="danger" IsDismissible="true">@_errorMessage</Alert>
-}
+    {
+        <Alert Variant="danger" IsDismissible="true">@_errorMessage</Alert>
+    }
 
-<PageCard Title="Currently Installed Plugins">
+    <PageCard Title="Currently Installed Plugins">
 
     @if (_plugins.Count == 0)
     {
@@ -32,7 +32,7 @@
     {
         <div class="d-flex align-content-start flex-wrap gap-2">
 
-            @foreach (PluginMetadataViewModel plugin in _plugins)
+            @foreach (PluginManifestViewModel plugin in _plugins)
             {
                 <PluginTile @key="plugin.Id" Plugin="plugin" OnRemove="RemovePluginAsync" />
             }
@@ -45,7 +45,7 @@
 </div>
 
 @code {
-    private List<PluginMetadataViewModel> _plugins = [];
+    private List<PluginManifestViewModel> _plugins = [];
     private String? _successMessage;
     private String? _errorMessage;
 
@@ -59,7 +59,7 @@
         _errorMessage = null;
         _plugins.Clear();
 
-        Result<IEnumerable<PluginMetadata>> result = await Dispatcher.DispatchAsync<GetPluginsQuery, IEnumerable<PluginMetadata>>(new GetPluginsQuery());
+        Result<IEnumerable<PluginManifest>> result = await Dispatcher.DispatchAsync<GetPluginsQuery, IEnumerable<PluginManifest>>(new GetPluginsQuery());
 
         if (result.Error is String error)
         {
@@ -67,8 +67,8 @@
             return;
         }
 
-        result.TryGetValue(out IEnumerable<PluginMetadata>? plugins);
-        foreach (PluginMetadata plugin in plugins ?? [])
+        result.TryGetValue(out IEnumerable<PluginManifest>? plugins);
+        foreach (PluginManifest plugin in plugins ?? [])
         {
             _plugins.Add(await plugin.AsViewModel());
         }

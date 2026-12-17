@@ -1,0 +1,83 @@
+image: mcr.microsoft.com/dotnet/sdk:11.0
+
+variables:
+  CONFIGURATION: "Release"
+  NUGET_PACKAGES: "${CI_PROJECT_DIR}/.nuget/packages"
+  SOLUTION: "Mauren.Web.slnx"
+  TEST_PROJECT: "test/Mauren.Discord.Infrastructure.Tests/Mauren.Discord.Infrastructure.Tests.csproj"
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
+
+cache:
+  key: "${CI_COMMIT_REF_SLUG}"
+  paths:
+    - .nuget/packages/
+
+stages:
+  - build
+  - test
+  - publish
+
+build:
+  stage: build
+  script:
+    - |
+      if [ -n "${CI_COMMIT_TAG}" ]; then
+        VERSION_ARG="-p:Version=${CI_COMMIT_TAG#v}"
+      else
+        VERSION_ARG="-p:VersionSuffix=ci.${CI_PIPELINE_IID}"
+      fi
+    - dotnet restore "${SOLUTION}"
+    - dotnet format "${SOLUTION}" --verify-no-changes --no-restore
+    - dotnet build "${SOLUTION}" --configuration "${CONFIGURATION}" --no-restore ${VERSION_ARG}
+  artifacts:
+    when: on_success
+    expire_in: 1 week
+    paths:
+      - "src/**/bin/"
+      - "src/**/obj/"
+      - "test/**/bin/"
+      - "test/**/obj/"
+
+test:
+  stage: test
+  needs:
+    - job: build
+      artifacts: true
+  script:
+    - dotnet test "${TEST_PROJECT}"
+        --configuration "${CONFIGURATION}"
+        --no-build
+        --results-directory "${CI_PROJECT_DIR}/TestResults"
+        --logger "trx;LogFileName=test-results.trx"
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - TestResults/
+
+pages:
+  stage: publish
+  image: python:3-alpine
+  needs: []
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "merge_request_event"
+      changes:
+        - schemas/**/*
+        - Directory.Build.props
+        - .gitlab-ci.yml
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
+  script:
+    - python3 -m json.tool schemas/plugin.schema.json > /dev/null
+    - VERSION_PREFIX=$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' Directory.Build.props | tr -d '[:space:]')
+    - MAJOR_MINOR=$(echo "$VERSION_PREFIX" | awk -F. '{print "v" $1 "." $2}')
+    - mkdir -p "public/schemas/${MAJOR_MINOR}" "public/schemas/latest"
+    - cp schemas/plugin.schema.json "public/schemas/${MAJOR_MINOR}/plugin.schema.json"
+    - cp schemas/plugin.schema.json "public/schemas/latest/plugin.schema.json"
+  artifacts:
+    paths:
+      - public

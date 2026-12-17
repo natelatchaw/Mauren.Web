@@ -4,30 +4,37 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Mauren.Discord.Application.Features.Plugins
+namespace Mauren.Discord.Application.Features.Plugins;
+
+/// <inheritdoc/>
+public class SyncPluginsCommandHandler : ICommandHandler<SyncPluginsCommand, Result>
 {
-    public class SyncPluginsCommandHandler : ICommandHandler<SyncPluginsCommand, Result>
+    /// <summary>
+    /// The module repository used to synchronize Discord application commands.
+    /// </summary>
+    private readonly IModuleRepository _moduleRepository;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="SyncPluginsCommandHandler"/> class.
+    /// </summary>
+    /// <param name="moduleRepository">The module repository.</param>
+    public SyncPluginsCommandHandler(IModuleRepository moduleRepository)
     {
-        private readonly IModuleRepository _moduleRepository;
+        _moduleRepository = moduleRepository;
+    }
 
-        public SyncPluginsCommandHandler(IModuleRepository moduleRepository)
+    /// <inheritdoc/>
+    async ValueTask<Result> ICommandHandler<SyncPluginsCommand, Result>.HandleAsync(SyncPluginsCommand command, CancellationToken cancellationToken)
+    {
+        try
         {
-            _moduleRepository = moduleRepository;
+            await _moduleRepository.SyncCommandsAsync(command.GuildId, cancellationToken).ConfigureAwait(false);
+
+            return Result.Success();
         }
-
-        /// <inheritdoc/>
-        async ValueTask<Result> ICommandHandler<SyncPluginsCommand, Result>.HandleAsync(SyncPluginsCommand command, CancellationToken cancellationToken)
+        catch (Exception exception)
         {
-            try
-            {
-                await _moduleRepository.SyncCommandsAsync(command.GuildId, cancellationToken).ConfigureAwait(false);
-
-                return Result.Success();
-            }
-            catch (Exception exception)
-            {
-                return Result.Failure(exception.Message);
-            }
+            return Result.Failure(exception.Message);
         }
     }
 }
