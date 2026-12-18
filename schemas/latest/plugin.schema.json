@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://natelatchaw.github.io/Mauren.Web/schemas/latest/plugin.schema.json",
+  "$id": "https://natelatchaw.github.io/Mauren.Web/schemas/v0.1/plugin.schema.json",
   "title": "Mauren.Web Plugin Manifest",
   "description": "Schema for Mauren.Web plugin.json manifests.",
   "type": "object",
@@ -38,11 +38,6 @@
           "description": "Plugin-scoped relative path to a .png, .jpg, .jpeg, .webp, or .gif file."
         }
       ]
-    },
-    "Entrypoint": {
-      "type": "string",
-      "pattern": "^/(?!/).*$",
-      "description": "Optional local relative route to the plugin's primary entry point page starting with '/' (must not start with '//')."
     },
     "Pages": {
       "type": "array",
