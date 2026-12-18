@@ -56,10 +56,9 @@ internal class InteractionHandler : BackgroundService
     /// <param name="exceptionHandler">The interaction command error handler.</param>
     public InteractionHandler(ILogger<InteractionHandler> logger, DiscordSocketClient client,
         InteractionService interactionService, IModuleRegistry moduleRegistry,
-        //IAdminService adminService, 
+        //IAdminService adminService,
         //IOptionsMonitor<DebugOptions> debugOptions
-        IInteractionCommandErrorHandler exceptionHandler
-        )
+        IInteractionCommandErrorHandler exceptionHandler)
     {
         _logger = logger;
         _socketClient = client;
@@ -174,7 +173,7 @@ internal class InteractionHandler : BackgroundService
     {
         ModuleInfo? moduleInfo = _interactionService
             .ResolveAutocompleteModule(socketAutocompleteInteraction, out String? lookupErrorReason);
-        
+
         if (moduleInfo is null)
         {
             if (_logger.IsEnabled(LogLevel.Error))
