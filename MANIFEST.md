@@ -47,7 +47,7 @@ The **Mauren.Web** plugin manifest provides an ASP.NET Core / Blazor host applic
 
 ```json
 {
-  "$schema": "https://natelatchaw.github.io/Mauren.Web/schemas/v0.1.0-preview.2/plugin.schema.json",
+  "$schema": "https://natelatchaw.github.io/Mauren.Web/schemas/v0.1.0-preview.3/plugin.schema.json",
   "Name": "Example Plugin",
   "Description": "Provides example slash commands, modals, APIs, and a dashboard.",
   "Version": "1.0.0",
