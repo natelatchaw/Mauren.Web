@@ -75,6 +75,7 @@ internal class InteractionHandler : BackgroundService
     {
         _socketClient.SlashCommandExecuted += OnSlashCommandExecuted;
         _socketClient.ModalSubmitted += OnModalSubmitted;
+        _socketClient.AutocompleteExecuted += OnAutoCompleteExecuted;
 
         _interactionService.InteractionExecuted += OnInteractionExecuted;
 
@@ -169,6 +170,44 @@ internal class InteractionHandler : BackgroundService
         }
     }
 
+    private async Task OnAutoCompleteExecuted(SocketAutocompleteInteraction socketAutocompleteInteraction)
+    {
+        ModuleInfo? moduleInfo = _interactionService
+            .ResolveAutocompleteModule(socketAutocompleteInteraction, out String? lookupErrorReason);
+        
+        if (moduleInfo is null)
+        {
+            if (_logger.IsEnabled(LogLevel.Error))
+            {
+                _logger.Log(
+                    LogLevel.Error,
+                    "Autocomplete lookup failed for Id '{Id}': {Reason}",
+                    socketAutocompleteInteraction.Data.CommandId,
+                    lookupErrorReason);
+            }
+
+            return;
+        }
+
+        IServiceProvider serviceProvider = await _moduleRegistry.GetServiceProviderAsync(moduleInfo)
+            .ConfigureAwait(false);
+
+        SocketInteractionContext context = new(_socketClient, socketAutocompleteInteraction);
+        IResult result = await _interactionService.ExecuteCommandAsync(context, serviceProvider)
+            .ConfigureAwait(false);
+
+        if (!result.IsSuccess)
+        {
+            if (_logger.IsEnabled(LogLevel.Error))
+            {
+                _logger.Log(LogLevel.Error,
+                    "Autocomplete execution failed for Id '{Id}': {Reason}",
+                    socketAutocompleteInteraction.Data.CommandId,
+                    result.ErrorReason);
+            }
+        }
+    }
+
     /// <summary>
     /// Handles post-execution results and sends an error embed to the user on failure.
     /// </summary>
@@ -225,54 +264,6 @@ internal class InteractionHandler : BackgroundService
                 */
             }
             catch (Exception exception) { }
-        }
-    }
-}
-
-/// <summary>
-/// Extension methods for <see cref="InteractionService"/>.
-/// </summary>
-public static class Extensions
-{
-    /// <param name="interactionService">The interaction service to search.</param>
-    extension(InteractionService interactionService)
-    {
-        /// <summary>
-        /// Searches registered modal commands for one matching the submitted modal's custom ID.
-        /// </summary>
-        /// <param name="socketModal">The submitted modal interaction.</param>
-        /// <returns>A <see cref="SearchResult{T}"/> containing the matching <see cref="ModalCommandInfo"/> or an error.</returns>
-        public SearchResult<ModalCommandInfo> SearchModalCommand(SocketModal socketModal)
-        {
-            return interactionService.SearchModalCommand(socketModal.Data.CustomId);
-        }
-
-        /// <summary>
-        /// Searches registered modal commands for one matching the specified modal custom ID.
-        /// </summary>
-        /// <param name="customId">The modal custom ID to match.</param>
-        /// <returns>A <see cref="SearchResult{T}"/> containing the matching <see cref="ModalCommandInfo"/> or an error.</returns>
-        public SearchResult<ModalCommandInfo> SearchModalCommand(String customId)
-        {
-            List<ModalCommandInfo> matches = interactionService.ModalCommands
-                .Where(modalCommandInfo => String.Equals(modalCommandInfo.Name, customId, StringComparison.Ordinal))
-                .ToList();
-
-            // Switch by number of matches
-            return matches.Count switch
-            {
-                // No matches found
-                0 => SearchResult<ModalCommandInfo>.FromError(
-                    new InvalidOperationException($"No modal handler found for CustomId '{customId}'")),
-
-                // One match found
-                1 => SearchResult<ModalCommandInfo>.FromSuccess(String.Empty, matches[0]),
-
-                // Multiple matches found
-                _ => SearchResult<ModalCommandInfo>.FromError(
-                    new InvalidOperationException(
-                        $"Ambiguous modal lookup for CustomId '{customId}': matched {matches.Count} handlers across [{String.Join(", ", matches.Select(match => $"{match.Module.Name}.{match.MethodName}"))}]")),
-            };
         }
     }
 }
