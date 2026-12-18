@@ -36,7 +36,7 @@ The **Mauren.Web** plugin manifest provides an ASP.NET Core / Blazor host applic
 ### 3.2 Schema Hosting & Extensibility
 
 - **Repository Source of Truth:** The authoritative JSON Schema (Draft-07) is committed at [`schemas/plugin.schema.json`](schemas/plugin.schema.json) alongside the host application.
-- **Public Schema Hosting & Versioning:** CI workflows (`.github/workflows/pages-schemas.yml` and `.gitlab-ci.yml`) validate and publish versioned snapshots keyed to `<VersionPrefix>` in `Directory.Build.props` (e.g., `schemas/v0.1/plugin.schema.json` and `schemas/latest/plugin.schema.json`) via GitHub Pages / GitLab Pages so external plugin authors can reference `"$schema"` in their IDE without taking a host NuGet dependency.
+- **Public Schema Hosting & Versioning:** CI workflows (`.github/workflows/pages-schemas.yml` and `.gitlab-ci.yml`) validate and publish versioned snapshots keyed to `<VersionPrefix>` and optional `<VersionSuffix>` in `Directory.Build.props` (`schemas/v<VersionPrefix>[-<VersionSuffix>]/plugin.schema.json` and `schemas/latest/plugin.schema.json`) and automatically stamp `"$id"` to match each published URL via GitHub Pages / GitLab Pages so external plugin authors can reference `"$schema"` in their IDE without taking a host NuGet dependency.
 - **Minimal Required Surface:** Required fields are kept minimal. Richer fields (per-route metadata, provenance such as version/author/publish date, and images/assets) are optional with sensible fallbacks and unknown-field tolerance (`additionalProperties: true`).
 
 ---
@@ -47,11 +47,12 @@ The **Mauren.Web** plugin manifest provides an ASP.NET Core / Blazor host applic
 
 ```json
 {
-  "$schema": "https://natelatchaw.github.io/Mauren.Web/schemas/v0.1/plugin.schema.json",
+  "$schema": "https://natelatchaw.github.io/Mauren.Web/schemas/v0.1.0-preview.2/plugin.schema.json",
   "Name": "Example Plugin",
   "Description": "Provides example slash commands, modals, APIs, and a dashboard.",
   "Version": "1.0.0",
   "Icon": "./icon.png",
+  "Entrypoint": "/plugins/example/dashboard",
   "Pages": [
     {
       "Title": "Dashboard",
@@ -75,7 +76,8 @@ The **Mauren.Web** plugin manifest provides an ASP.NET Core / Blazor host applic
 | `Description` | `string` | `string?` | Optional | Human-readable summary of the plugin. |
 | `Version` | `string` | `System.Version?` | Recommended | **CRITICAL:** Deserialized directly as `.NET` `System.Version`. **MUST contain 2 to 4 dot-separated non-negative integers** (`"1.0"`, `"1.0.0"`, `"1.2.3.4"`). Single numbers (`"1"`) or SemVer suffixes (`"1.0.0-alpha"`, `"1.0.0+abc"`) **throw a deserialization exception** and discard the entire manifest. |
 | `Icon` | `string` | `Uri?` | Optional | Cover icon reference: either a plugin-scoped relative image path (e.g. `"./icon.png"`, `"assets/logo.webp"`) resolved to a `data:` URI, or an `https://` URL. Defaults to `"icon.png"` at the archive root if omitted. |
-| `Pages` | `array` | `IReadOnlyList<PluginPageMetadata>` | Optional | Navigation links displayed in the **Pages** dropdown on the **Installed Plugins** tile (`/discord/plugins/installed`). |
+| `Entrypoint` | `string` | `string?` | Optional | Local relative route to the plugin's primary entry point page (trimmed; **MUST start with `/` and MUST NOT start with `//`**). Used by the **Open** link on the **Installed Plugins** tile (`/discord/plugins/installed`). |
+| `Pages` | `array` | `IReadOnlyList<PluginPageMetadata>` | Optional | Additional navigation links exposed by the plugin manifest. |
 
 ### 4.3 `Pages` Entry Validation Rules
 
@@ -100,7 +102,7 @@ Each item in `Pages` represents a routable Blazor `@page` component exposed by t
 
 ## 6. Path & Metadata Security
 
-- **Route & Asset Path Validation:** All relative paths declared in the manifest (including `Pages[].Path` and `Icon`) **MUST** be validated to prevent path traversal (`..`), rooted paths (`/` or drive letters), protocol-relative redirects (`//`), and unsafe URI schemes (`http://`, `file://`, `javascript:`, `data:`). Remote `Icon` values **MUST** use `https://`.
+- **Route & Asset Path Validation:** All relative paths declared in the manifest (including `Entrypoint`, `Pages[].Path`, and `Icon`) **MUST** be validated to prevent path traversal (`..`), rooted paths (`/` or drive letters), protocol-relative redirects (`//`), and unsafe URI schemes (`http://`, `file://`, `javascript:`, `data:`). Remote `Icon` values **MUST** use `https://`.
 - **Untrusted Metadata Handling:** Third-party manifest strings (names, descriptions, titles, icons, and metadata) **MUST** be treated as untrusted input and rendered safely by the host UI.
 
 ---
@@ -130,5 +132,6 @@ Before emitting or deploying a plugin `.zip`, verify every applicable manifest i
 
 - [ ] **Valid UTF-8 JSON at archive root:** Manifest sits directly at the `.zip` root (never inside an enclosing wrapper folder).
 - [ ] **Valid `Version`:** Contains 2–4 numeric dot-separated segments (e.g., `"1.0.0"`, with no `-alpha`/`-beta` suffixes).
+- [ ] **Valid `Entrypoint` (if present):** Local path starting with `/` (not `//`).
 - [ ] **Valid `Pages` entries (if present):** Non-empty `Title`, local `Path` starting with `/` (not `//`), and optional Bootstrap Icon name without `bi-`.
 - [ ] **Valid `Icon` / `icon.png` (if present):** Either a valid `https://` URL or a plugin-scoped relative `.png`/`.jpg`/`.jpeg`/`.webp`/`.gif` file (≤ 2 MB), or lowercase `icon.png` at the archive root.

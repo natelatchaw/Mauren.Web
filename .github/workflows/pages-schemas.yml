@@ -26,14 +26,37 @@ jobs:
         run: |
           python3 -m json.tool schemas/plugin.schema.json > /dev/null
           VERSION_PREFIX=$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' Directory.Build.props | tr -d '[:space:]')
-          MAJOR_MINOR=$(echo "$VERSION_PREFIX" | awk -F. '{print "v" $1 "." $2}')
-          echo "major_minor=$MAJOR_MINOR" >> "$GITHUB_OUTPUT"
+          VERSION_SUFFIX=$(sed -n 's:.*<VersionSuffix>\(.*\)</VersionSuffix>.*:\1:p' Directory.Build.props | tr -d '[:space:]')
+          if [ -z "$VERSION_PREFIX" ]; then
+            echo "Failed to resolve VersionPrefix from Directory.Build.props" >&2
+            exit 1
+          fi
+          if [ -n "$VERSION_SUFFIX" ]; then
+            SCHEMA_VERSION="v${VERSION_PREFIX}-${VERSION_SUFFIX}"
+          else
+            SCHEMA_VERSION="v${VERSION_PREFIX}"
+          fi
+          echo "schema_version=$SCHEMA_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Stage versioned & latest schema outputs
+        env:
+          SCHEMA_VERSION: ${{ steps.meta.outputs.schema_version }}
+          PAGES_BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: |
-          mkdir -p "_site/schemas/${{ steps.meta.outputs.major_minor }}" "_site/schemas/latest"
-          cp schemas/plugin.schema.json "_site/schemas/${{ steps.meta.outputs.major_minor }}/plugin.schema.json"
-          cp schemas/plugin.schema.json "_site/schemas/latest/plugin.schema.json"
+          mkdir -p "_site/schemas/${SCHEMA_VERSION}" "_site/schemas/latest"
+          python3 -c '
+          import json, os, sys
+          with open("schemas/plugin.schema.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          base = os.environ["PAGES_BASE_URL"].rstrip("/")
+          ver = os.environ["SCHEMA_VERSION"]
+          for tag, out_path in [(ver, f"_site/schemas/{ver}/plugin.schema.json"), ("latest", "_site/schemas/latest/plugin.schema.json")]:
+              staged = dict(data)
+              staged["$id"] = f"{base}/schemas/{tag}/plugin.schema.json"
+              with open(out_path, "w", encoding="utf-8") as f:
+                  json.dump(staged, f, indent=2)
+                  f.write("\n")
+          '
 
       - name: Deploy schemas to GitHub Pages (gh-pages)
         uses: peaceiris/actions-gh-pages@v4
@@ -41,4 +64,4 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./_site
           keep_files: true
-          commit_message: "Publish plugin schema ${{ steps.meta.outputs.major_minor }}"
+          commit_message: "Publish plugin schema ${{ steps.meta.outputs.schema_version }}"

@@ -118,6 +118,7 @@ internal sealed class JsonManifestParser : IManifestParser
             Description = rawMetadata.Description,
             Version = rawMetadata.Version,
             Icon = resolvedIcon,
+            Entrypoint = rawMetadata.Entrypoint,
             Pages = rawMetadata.Pages,
         };
     }

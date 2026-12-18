@@ -74,10 +74,30 @@ pages:
   script:
     - python3 -m json.tool schemas/plugin.schema.json > /dev/null
     - VERSION_PREFIX=$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' Directory.Build.props | tr -d '[:space:]')
-    - MAJOR_MINOR=$(echo "$VERSION_PREFIX" | awk -F. '{print "v" $1 "." $2}')
-    - mkdir -p "public/schemas/${MAJOR_MINOR}" "public/schemas/latest"
-    - cp schemas/plugin.schema.json "public/schemas/${MAJOR_MINOR}/plugin.schema.json"
-    - cp schemas/plugin.schema.json "public/schemas/latest/plugin.schema.json"
+    - VERSION_SUFFIX=$(sed -n 's:.*<VersionSuffix>\(.*\)</VersionSuffix>.*:\1:p' Directory.Build.props | tr -d '[:space:]')
+    - test -n "$VERSION_PREFIX"
+    - |
+      if [ -n "$VERSION_SUFFIX" ]; then
+        SCHEMA_VERSION="v${VERSION_PREFIX}-${VERSION_SUFFIX}"
+      else
+        SCHEMA_VERSION="v${VERSION_PREFIX}"
+      fi
+    - PAGES_BASE_URL="${CI_PAGES_URL:-https://natelatchaw.github.io/Mauren.Web}"
+    - mkdir -p "public/schemas/${SCHEMA_VERSION}" "public/schemas/latest"
+    - |
+      SCHEMA_VERSION="$SCHEMA_VERSION" PAGES_BASE_URL="$PAGES_BASE_URL" python3 -c '
+      import json, os
+      with open("schemas/plugin.schema.json", "r", encoding="utf-8") as f:
+          data = json.load(f)
+      base = os.environ["PAGES_BASE_URL"].rstrip("/")
+      ver = os.environ["SCHEMA_VERSION"]
+      for tag, out_path in [(ver, f"public/schemas/{ver}/plugin.schema.json"), ("latest", "public/schemas/latest/plugin.schema.json")]:
+          staged = dict(data)
+          staged["$id"] = f"{base}/schemas/{tag}/plugin.schema.json"
+          with open(out_path, "w", encoding="utf-8") as f:
+              json.dump(staged, f, indent=2)
+              f.write("\n")
+      '
   artifacts:
     paths:
       - public

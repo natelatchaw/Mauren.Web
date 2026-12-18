@@ -32,6 +32,11 @@ public class PluginManifestViewModel
     public Version? Version { get; init; }
 
     /// <summary>
+    /// Gets the validated local relative route path to the plugin's primary entry point page.
+    /// </summary>
+    public String? Entrypoint { get; init; }
+
+    /// <summary>
     /// Gets the validated navigation pages exposed by the plugin.
     /// </summary>
     public IReadOnlyList<PluginPageViewModel> Pages { get; init; } = [];
@@ -51,6 +56,10 @@ public static class PluginTileExtensions
     {
         try
         {
+            String? entrypoint = pluginManifest.Metadata?.Entrypoint is String rawEntrypoint && IsSafeLocalPath(rawEntrypoint)
+                ? rawEntrypoint.Trim()
+                : null;
+
             IReadOnlyList<PluginPageViewModel> pages = (pluginManifest.Metadata?.Pages ?? [])
                 .Where(page => !String.IsNullOrWhiteSpace(page.Path))
                 .Where(page => !String.IsNullOrWhiteSpace(page.Title) && IsSafeLocalPath(page.Path!))
@@ -68,6 +77,7 @@ public static class PluginTileExtensions
                 Name = pluginManifest.Metadata?.Name ?? "Not Provided",
                 Version = pluginManifest.Metadata?.Version,
                 Cover = pluginManifest.Metadata?.Icon?.OriginalString,
+                Entrypoint = entrypoint,
                 Pages = pages
             };
 
