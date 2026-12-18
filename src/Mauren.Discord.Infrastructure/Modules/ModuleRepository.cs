@@ -255,7 +255,7 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
                 try
                 {
                     _moduleRegistry.UntrackModule(loadedModule);
-                    await _interactionService.RemoveModuleAsync(loadedModule).ConfigureAwait(false);
+                    await _interactionService.RemoveModuleCleanlyAsync(loadedModule).ConfigureAwait(false);
                     removedCount++;
                 }
                 catch (Exception exception)
@@ -348,7 +348,7 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
             try
             {
                 _moduleRegistry.UntrackModule(moduleInfo);
-                await _interactionService.RemoveModuleAsync(moduleInfo).ConfigureAwait(false);
+                await _interactionService.RemoveModuleCleanlyAsync(moduleInfo).ConfigureAwait(false);
             }
             catch (Exception rollbackException)
             {
@@ -432,7 +432,7 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
             try
             {
                 _moduleRegistry.UntrackModule(moduleInfo);
-                await _interactionService.RemoveModuleAsync(moduleInfo).ConfigureAwait(false);
+                await _interactionService.RemoveModuleCleanlyAsync(moduleInfo).ConfigureAwait(false);
                 orphanCount++;
             }
             catch (Exception exception)

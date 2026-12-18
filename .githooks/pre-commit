@@ -1,0 +1,30 @@
+#!/usr/bin/env sh
+set -eu
+
+# Only run when Directory.Build.props is part of the commit
+if ! git diff --cached --name-only | grep -qx 'Directory.Build.props'; then
+  exit 0
+fi
+
+VERSION_PREFIX=$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' Directory.Build.props | tr -d '[:space:]')
+VERSION_SUFFIX=$(sed -n 's:.*<VersionSuffix>\(.*\)</VersionSuffix>.*:\1:p' Directory.Build.props | tr -d '[:space:]')
+
+if [ -z "$VERSION_PREFIX" ]; then
+  echo "pre-commit: failed to read VersionPrefix from Directory.Build.props" >&2
+  exit 1
+fi
+
+if [ -n "$VERSION_SUFFIX" ]; then
+  SCHEMA_VERSION="v${VERSION_PREFIX}-${VERSION_SUFFIX}"
+else
+  SCHEMA_VERSION="v${VERSION_PREFIX}"
+fi
+
+SCHEMA_URL="https://natelatchaw.github.io/Mauren.Web/schemas/${SCHEMA_VERSION}/plugin.schema.json"
+
+# Update "$id" in schemas/plugin.schema.json and "$schema" in MANIFEST.md
+sed -i.bak -E "s|\"\\\$id\": \"https://natelatchaw\.github\.io/Mauren\.Web/schemas/[^/]+/plugin\.schema\.json\"|\"\$id\": \"${SCHEMA_URL}\"|" schemas/plugin.schema.json
+sed -i.bak -E "s|\"\\\$schema\": \"https://natelatchaw\.github\.io/Mauren\.Web/schemas/[^/]+/plugin\.schema\.json\"|\"\$schema\": \"${SCHEMA_URL}\"|" MANIFEST.md
+rm -f schemas/plugin.schema.json.bak MANIFEST.md.bak
+
+git add schemas/plugin.schema.json MANIFEST.md

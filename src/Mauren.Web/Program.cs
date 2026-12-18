@@ -3,7 +3,11 @@ using System.IO;
 using System.Net.Http;
 using System.Threading.Tasks;
 using Discord;
+using Discord.Commands;
 using Discord.Interactions;
+using Discord.LibDave;
+using Discord.Rest;
+using Discord.Webhook;
 using Discord.WebSocket;
 using Mauren.Web.Components;
 using Microsoft.AspNetCore.Builder;
@@ -76,7 +80,8 @@ public static class ProgramExtensions
         configuration.AddJsonFile("Content/appsettings.json", optional: true, reloadOnChange: true);
 
         // Add Razor Components services
-        services.AddRazorComponents();
+        services.AddRazorComponents()
+            .AddInteractiveServerComponents();
 
         services.AddOpenIdConnectAuthentication(configuration);
         services.AddOpenIdConnectAuthorization(configuration);
@@ -96,9 +101,14 @@ public static class ProgramExtensions
             options
                 .ConfigureAssemblySharing(sharing =>
                 {
+                    sharing.ShareCommonAbstractions();
                     sharing.ShareAssembly<IInteractionContext>();
                     sharing.ShareAssembly<IInteractionModuleBase>();
                     sharing.ShareAssembly<DiscordSocketClient>();
+                    sharing.ShareAssembly<RestUserMessage>();
+                    sharing.ShareAssembly<CommandService>();
+                    sharing.ShareAssembly<DiscordWebhookClient>();
+                    sharing.ShareAssembly<DaveDecryptor>();
                 })
                 .ForwardHostService<DiscordSocketClient>()
                 .ForwardHostService<IDiscordClient>()
@@ -185,11 +195,13 @@ public static class ProgramExtensions
 
             // Map Plugin endpoints, Razor components, and static assets
             builder.MapPluginEndpoints<IInteractionModuleBase>();
-            builder.MapPluginRazorComponents<IInteractionModuleBase, App>();
+            builder.MapPluginRazorComponents<IInteractionModuleBase, App>()
+                .AddInteractiveServerRenderMode();
             builder.MapPluginStaticAssets<IInteractionModuleBase>();
 
             // Map Razor Components
             builder.MapRazorComponents<App>()
+                .AddInteractiveServerRenderMode()
                 .AddDiscordUIComponents();
         });
     }

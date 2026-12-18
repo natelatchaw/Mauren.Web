@@ -50,6 +50,11 @@ public class PluginMetadata
     public Uri? Icon { get; init; }
 
     /// <summary>
+    /// Gets the local relative route path to the plugin's primary entry point page.
+    /// </summary>
+    public String? Entrypoint { get; init; }
+
+    /// <summary>
     /// Gets the navigation page entries declared by the plugin.
     /// </summary>
     public IReadOnlyList<PluginPageMetadata> Pages { get; init; } = [];

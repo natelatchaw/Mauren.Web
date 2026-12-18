@@ -19,35 +19,10 @@
         
         <div class="vstack gap-2">
             
-            <div class="dropdown w-100">
-                
-                <button class="btn btn-sm btn-primary dropdown-toggle w-100" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                    Pages
-                </button>
-                
-                <ul class="dropdown-menu w-100">
-                    
-                    @foreach (PluginPageViewModel page in Plugin.Pages)
-                    {
-                        <li>
-                            
-                            <a class="dropdown-item d-flex align-items-center gap-2" href="@(page.Path)">
-                                
-                                @if (String.IsNullOrWhiteSpace(page.Icon) is false)
-                                {
-                                    <i class="bi bi-@(page.Icon)" aria-hidden="true"></i>
-                                }
-                                
-                                <span>@(page.Title)</span>
-                                
-                            </a>
-                            
-                        </li>
-                    }
-                    
-                </ul>
-                
-            </div>
+            @if (String.IsNullOrWhiteSpace(Plugin.Entrypoint) is false)
+            {
+                <a class="btn btn-sm btn-primary w-100" href="@(Plugin.Entrypoint)">Open</a>
+            }
 
             <form method="post" @formname="@($"remove-plugin-{Plugin.Id}")" @onsubmit="OnRemoveAsync" data-enhance>
 

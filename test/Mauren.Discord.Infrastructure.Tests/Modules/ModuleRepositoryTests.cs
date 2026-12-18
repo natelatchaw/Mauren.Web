@@ -319,6 +319,28 @@ public sealed class ModuleRepositoryTests : IDisposable
     }
 
     /// <summary>
+    /// Verifies that unloading and reloading a plugin module with modal and component interactions
+    /// does not fail with duplicate command map entries.
+    /// </summary>
+    [Fact]
+    public async Task UnloadAndReloadModulesAsync_AllowsReRegisteringModalAndComponentInteractions()
+    {
+        IModuleRepository<IInteractionModuleBase> repo = _repository;
+
+        await repo.LoadModulesAsync(CreateContext("plugin-modal-v1", typeof(ModalAndComponentModule)));
+        Assert.Single(_interactionService.ModalCommands);
+        Assert.Single(_interactionService.ComponentCommands);
+
+        await repo.UnloadModulesAsync(CreateContext("plugin-modal-v1", typeof(ModalAndComponentModule)));
+        Assert.Empty(_interactionService.ModalCommands);
+        Assert.Empty(_interactionService.ComponentCommands);
+
+        await repo.LoadModulesAsync(CreateContext("plugin-modal-v2", typeof(ModalAndComponentModule)));
+        Assert.Single(_interactionService.ModalCommands);
+        Assert.Single(_interactionService.ComponentCommands);
+    }
+
+    /// <summary>
     /// Yields a valid module type, cancels <paramref name="cancellationTokenSource"/>, and yields a second type.
     /// </summary>
     private static IEnumerable<Type> YieldThenCancel(CancellationTokenSource cancellationTokenSource)
@@ -491,6 +513,33 @@ public sealed class ModuleRepositoryTests : IDisposable
         /// <inheritdoc/>
         public Task UnloadAllAsync(CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Test modal payload for modal interaction reload tests.
+    /// </summary>
+    private sealed class TestModal : IModal
+    {
+        /// <inheritdoc/>
+        public String Title => "Test Modal";
+    }
+
+    /// <summary>
+    /// Test module defining modal and component interactions.
+    /// </summary>
+    private sealed class ModalAndComponentModule : InteractionModuleBase<SocketInteractionContext>
+    {
+        /// <summary>
+        /// Sample modal handler.
+        /// </summary>
+        [ModalInteraction("plugin_audio_search_modal")]
+        public Task HandleModalAsync(TestModal modal) => Task.CompletedTask;
+
+        /// <summary>
+        /// Sample component handler.
+        /// </summary>
+        [ComponentInteraction("plugin_audio_button")]
+        public Task HandleButtonAsync() => Task.CompletedTask;
     }
 
     /// <summary>
