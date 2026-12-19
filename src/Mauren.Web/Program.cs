@@ -42,7 +42,7 @@ public class Program
         builder.WebHost.UseStaticWebAssets();
 
         // Configure the application's services
-        builder.Services.ConfigureServices(builder.Configuration);
+        builder.Services.ConfigureServices(builder.Configuration, builder.Environment);
 
         // Add the content directory
         builder.Services.AddContentFileProvider(builder.Environment);
@@ -74,14 +74,21 @@ public static class ProgramExtensions
     /// <param name="configuration">
     /// The application's <see cref="IConfiguration"/> provider.
     /// </param>
-    public static void ConfigureServices(this IServiceCollection services, IConfigurationManager configuration)
+    ///
+    /// <param name="environment">
+    /// The optional <see cref="IHostEnvironment"/> used to configure environment-specific diagnostics.
+    /// </param>
+    public static void ConfigureServices(this IServiceCollection services, IConfigurationManager configuration, IHostEnvironment? environment = null)
     {
         // Add appsettings in Content folder
         configuration.AddJsonFile("Content/appsettings.json", optional: true, reloadOnChange: true);
 
         // Add Razor Components services
         services.AddRazorComponents()
-            .AddInteractiveServerComponents();
+            .AddInteractiveServerComponents(options =>
+            {
+                options.DetailedErrors = environment?.IsDevelopment() ?? false;
+            });
 
         services.AddOpenIdConnectAuthentication(configuration);
         services.AddOpenIdConnectAuthorization(configuration);
@@ -118,6 +125,7 @@ public static class ProgramExtensions
         // Add Plugin endpoints and Razor components
         services.AddPluginEndpoints<IInteractionModuleBase>();
         services.AddPluginRazorComponents<IInteractionModuleBase>();
+        services.AddPluginBlazorCacheSynchronizer<IInteractionModuleBase>();
         // Add Plugin hosted service manager
         services.AddPluginHostedServices<IInteractionModuleBase>();
         // Add Plugin static assets
@@ -182,6 +190,9 @@ public static class ProgramExtensions
 
         // Use Antiforgery
         application.UseAntiforgery();
+
+        // Synchronize Blazor Server caches with plugin load/unload events
+        application.UsePluginBlazorCacheSynchronizer<IInteractionModuleBase>();
 
         // Map Razor Pages
         application.UseEndpoints(builder =>

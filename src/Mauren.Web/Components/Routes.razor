@@ -1,7 +1,13 @@
-﻿@using Microsoft.AspNetCore.Components.Routing
+﻿@using System
+@using System.Collections.Generic
+@using System.Reflection
+@using Mauren.Extensions.Plugins.AspNetCore
+@using Microsoft.AspNetCore.Components.Routing
 @using Microsoft.Extensions.DependencyInjection
+@implements IDisposable
+@inject IPluginComponentAssemblies PluginComponentAssemblies
 
-<Router AppAssembly="typeof(Program).Assembly" AdditionalAssemblies="[UIServiceExtensions.ComponentAssembly]">
+<Router AppAssembly="typeof(Program).Assembly" AdditionalAssemblies="AdditionalAssemblies">
 
     <Found Context="routeData">
 
@@ -14,3 +20,17 @@
     </Found>
 
 </Router>
+
+@code {
+    private IEnumerable<Assembly> AdditionalAssemblies =>
+        [UIServiceExtensions.ComponentAssembly, .. PluginComponentAssemblies.Assemblies];
+
+    protected override void OnInitialized() =>
+        PluginComponentAssemblies.Changed += OnPluginAssembliesChanged;
+
+    private void OnPluginAssembliesChanged() =>
+        _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() =>
+        PluginComponentAssemblies.Changed -= OnPluginAssembliesChanged;
+}
