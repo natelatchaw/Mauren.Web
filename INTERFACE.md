@@ -561,14 +561,16 @@ Plugin.Greeter.zip
 ### 11.1 Persistent Data Storage (`Content/` Directory)
 
 - **NEVER store persistent databases or user data inside the plugin's own directory:** removing or replacing a plugin recursively deletes `<PluginPath>/<subpath>/`, and under Shadow Copy / In-Memory loading the assembly path is ephemeral or empty.
-- Inject **`Microsoft.Extensions.FileProviders.IFileProvider`**, which points to the host's persistent `Content/` directory (`/app/Content` in Docker):
+- Inject **`Microsoft.Extensions.FileProviders.IFileProvider`** (a `PhysicalFileProvider` rooted at the host's persistent `Content/` directory, `/app/Content` in Docker) and read `PhysicalFileProvider.Root`, falling back to `IHostEnvironment.ContentRootPath`:
   ```csharp
-  String contentRoot = fileProvider.GetFileInfo(String.Empty).PhysicalPath
-      ?? throw new InvalidOperationException("Content root path is unavailable.");
+  String contentRoot = fileProvider is PhysicalFileProvider physicalFileProvider
+      ? physicalFileProvider.Root
+      : Path.Combine(hostEnvironment.ContentRootPath, "Content");
   String pluginDataDir = Path.Combine(contentRoot, "Plugin.Greeter");
   Directory.CreateDirectory(pluginDataDir);
   String dbPath = Path.Combine(pluginDataDir, "greeter.db");
   ```
+  > **Note:** Do **not** call `fileProvider.GetFileInfo(String.Empty).PhysicalPath`—`PhysicalFileProvider.GetFileInfo(String.Empty)` returns `NotFoundFileInfo` whose `PhysicalPath` is `null`.
 
 ### 11.2 Configuration
 

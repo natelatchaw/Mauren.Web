@@ -1,5 +1,8 @@
-﻿@using Mauren.Extensions.Plugins.AspNetCore
+﻿@using System
+@using Mauren.Extensions.Plugins.AspNetCore
+@using Microsoft.AspNetCore.Components
 @using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Http
 @implements IDisposable
 @inject IPluginStaticAssets PluginStaticAssets
 
@@ -19,11 +22,21 @@
             <link rel="stylesheet" href="@sheet.Href" />
         }
 
-        <HeadOutlet />
+        <HeadOutlet @rendermode="PageRenderMode" />
     </head>
 
     <body>
         <Routes />
+
+        <div id="blazor-error-ui" class="alert alert-danger position-fixed bottom-0 start-0 end-0 m-0 rounded-0 shadow" style="display: none; z-index: 1050;" role="alert">
+            <div class="d-flex align-items-center justify-content-between gap-3">
+                <span>
+                    An unhandled error has occurred.
+                    <a href="." class="reload alert-link ms-1">Reload</a>
+                </span>
+                <button type="button" class="dismiss btn-close" aria-label="Dismiss"></button>
+            </div>
+        </div>
         
         <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js" integrity="sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEB0hGzo9y5Bp9mYanr8Bu" crossorigin="anonymous"></script>
         <script src="_framework/blazor.web.js"></script>
@@ -32,6 +45,12 @@
 </html>
 
 @code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private IComponentRenderMode? PageRenderMode =>
+        HttpContext?.GetEndpoint()?.Metadata.GetMetadata<RenderModeAttribute>()?.Mode;
+
     protected override void OnInitialized() =>
         PluginStaticAssets.Changed += OnStaticAssetsChanged;
 
