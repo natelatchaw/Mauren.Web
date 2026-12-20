@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -10,6 +12,9 @@ using Discord.Rest;
 using Discord.Webhook;
 using Discord.WebSocket;
 using Mauren.Web.Components;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -93,6 +98,8 @@ public static class ProgramExtensions
         services.AddOpenIdConnectAuthentication(configuration);
         services.AddOpenIdConnectAuthorization(configuration);
         services.AddOpenIdConnectEnvironmentShim();
+        services.AddCascadingAuthenticationState();
+        services.AddCurrentUser<CurrentUser>();
 
         // Add Discord application services
         services.AddDiscordApplicationServices();
@@ -176,15 +183,18 @@ public static class ProgramExtensions
         application.Use((httpContext, next) =>
         {
             // If the method/path match the expected values
-            if (HttpMethods.IsPost(httpContext.Request.Method) && httpContext.Request.Path.Equals(Routes.Plugins.Upload, StringComparison.OrdinalIgnoreCase))
+            if (HttpMethods.IsPost(httpContext.Request.Method) &&
+                httpContext.Request.Path.Equals(Routes.Plugins.Upload, StringComparison.OrdinalIgnoreCase))
             {
-                IHttpMaxRequestBodySizeFeature? sizeFeature = httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+                IHttpMaxRequestBodySizeFeature?
+                    sizeFeature = httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
                 if (sizeFeature is { IsReadOnly: false })
                 {
                     // Set max request body size to 100MB
                     sizeFeature.MaxRequestBodySize = 100 * 1024 * 1024;
                 }
             }
+
             return next(httpContext);
         });
 
@@ -202,7 +212,44 @@ public static class ProgramExtensions
 
             // Redirect root to configured default path
             builder.MapGet("/", (IOptionsMonitor<Routing> routing) =>
-                Results.Redirect(routing.CurrentValue.DefaultPath ?? "/"));
+            {
+                String url = routing.CurrentValue.DefaultPath switch
+                {
+                    { } path => path,
+                    _ => "/",
+                };
+                return Results.Redirect(url);
+            });
+
+            // OIDC login endpoint
+            builder.MapGet("/auth/login", (String? returnUrl) =>
+            {
+                Boolean isValidUrl = !String.IsNullOrWhiteSpace(returnUrl)
+                                     && returnUrl.StartsWith('/')
+                                     && !returnUrl.StartsWith("//")
+                                     && !returnUrl.StartsWith("/\\");
+                
+                String? redirectUri = isValidUrl ? returnUrl : "/";
+                AuthenticationProperties properties = new() { RedirectUri = redirectUri };
+                IList<String>? schemes =
+                [
+                    OpenIdConnectDefaults.AuthenticationScheme
+                ];
+                return Results.Challenge(properties, schemes);
+            }).AllowAnonymous();
+
+            // OIDC logout endpoint
+            builder.MapPost("/auth/logout", () =>
+            {
+                String? redirectUri = "/";
+                AuthenticationProperties properties = new() { RedirectUri = redirectUri };
+                IList<String>? schemes =
+                [
+                    CookieAuthenticationDefaults.AuthenticationScheme,
+                    OpenIdConnectDefaults.AuthenticationScheme,
+                ];
+                return Results.SignOut(properties, schemes);
+            }).AllowAnonymous();
 
             // Map Plugin endpoints, Razor components, and static assets
             builder.MapPluginEndpoints<IInteractionModuleBase>();
