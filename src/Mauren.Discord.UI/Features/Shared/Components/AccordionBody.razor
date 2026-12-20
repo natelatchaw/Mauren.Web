@@ -1,0 +1,39 @@
+﻿@inject NavigationManager NavigationManager
+
+<div id="@Identifier"
+     class="accordion-collapse collapse @(IsSection() ? "show" : "")"
+     data-bs-parent="#@Parent">
+
+    <div class="accordion-body p-0 pb-2">
+
+        <ul class="nav nav-pills flex-column gap-1 ps-2">
+            
+            @ChildContent
+
+        </ul>
+
+    </div>
+
+</div>
+
+
+@code {
+    [Parameter]
+    public required String Identifier { get; set; }
+    
+    [Parameter]
+    public required String RelativePath { get; set; }
+    
+    [Parameter]
+    public required String Parent { get; set; }
+    
+    [Parameter]
+    [EditorRequired]
+    public required RenderFragment ChildContent { get; set; }
+
+    private Boolean IsSection()
+    {
+        String relativePath = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        return relativePath.StartsWith(RelativePath, StringComparison.OrdinalIgnoreCase);
+    }
+}

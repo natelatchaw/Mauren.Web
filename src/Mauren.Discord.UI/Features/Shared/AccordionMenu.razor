@@ -1,0 +1,39 @@
+﻿<div class="accordion accordion-flush w-100" id="adminAccordion">
+    
+    <Accordion Parent="adminAccordion" Identifier="configuration" RelativePath="admin/configuration">
+        <Header>
+            <i class="bi bi-gear-wide-connected me-2" aria-hidden="true"></i>
+            <span>Configuration</span>
+        </Header>
+        
+        <Body>
+            <SidebarLink Href="@Routes.Configuration.Status" Icon="cpu">Status</SidebarLink>
+            <SidebarLink Href="@Routes.Configuration.Token" Icon="key">Token</SidebarLink>
+        </Body>
+    </Accordion>
+    
+    <Accordion Parent="adminAccordion" Identifier="connection" RelativePath="admin/connection">
+        <Header>
+            <i class="bi bi-reception-4 me-2" aria-hidden="true"></i>
+            <span>Connection</span>
+        </Header>
+        <Body>
+            <SidebarLink Href="@Routes.Connection.Status" Icon="globe2">Status</SidebarLink>
+            <SidebarLink Href="@Routes.Connection.Guilds" Icon="people-fill">Guilds</SidebarLink>
+        </Body>
+    </Accordion>
+    
+    <Accordion Parent="adminAccordion" Identifier="plugins" RelativePath="admin/plugins">
+        <Header>
+            <i class="bi bi-puzzle-fill me-2" aria-hidden="true"></i>
+            <span>Plugins</span>
+        </Header>
+        <Body>
+            <SidebarLink Href="@Routes.Plugins.Installed" Icon="hdd">Installed Plugins</SidebarLink>
+            <SidebarLink Href="@Routes.Plugins.Upload" Icon="upload">Upload Plugins</SidebarLink>
+            <SidebarLink Href="@Routes.Plugins.Commands" Icon="slash-square">View Commands</SidebarLink>
+            <SidebarLink Href="@Routes.Plugins.Location" Icon="folder">Plugin Directory</SidebarLink>
+        </Body>
+    </Accordion>
+    
+</div>

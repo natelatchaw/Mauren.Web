@@ -1,12 +1,46 @@
 ﻿<div class="d-flex flex-column flex-lg-row flex-fill bg-body-tertiary">
-    
-    <aside class="bg-body p-2 p-lg-3" style="min-width: 15rem">
-        
-        @Aside
+
+    <div class="d-lg-none border-bottom bg-body p-2">
+
+        <button class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-2"
+                type="button"
+                data-bs-toggle="offcanvas"
+                data-bs-target="#@OffcanvasId"
+                aria-controls="@OffcanvasId">
+
+            <i class="bi bi-list" aria-hidden="true"></i>
+
+            <span>@Title</span>
+
+        </button>
+
+    </div>
+
+    <aside id="@OffcanvasId"
+           class="offcanvas-lg offcanvas-start bg-body p-3 border-end"
+           tabindex="-1"
+           aria-labelledby="@($"{OffcanvasId}Label")"
+           style="min-width: 16rem;">
+
+        <div class="offcanvas-header d-lg-none px-0 pt-0">
+
+            <h5 class="offcanvas-title" id="@($"{OffcanvasId}Label")">@Title</h5>
+
+            <button type="button"
+                    class="btn-close"
+                    data-bs-dismiss="offcanvas"
+                    data-bs-target="#@OffcanvasId"
+                    aria-label="Close"></button>
+
+        </div>
+
+        <div class="offcanvas-body p-0 flex-column">
+
+            @Aside
+
+        </div>
 
     </aside>
-
-    <div class="border-end d-none d-lg-block"></div>
 
     <main class="flex-grow-1 p-3 overflow-auto">
 
@@ -17,6 +51,12 @@
 </div>
 
 @code {
+    [Parameter]
+    public String OffcanvasId { get; set; } = "sidebarOffcanvas";
+
+    [Parameter]
+    public String Title { get; set; } = "Menu";
+
     [Parameter]
     [EditorRequired]
     public required RenderFragment Aside { get; set; }

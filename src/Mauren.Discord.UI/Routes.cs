@@ -6,9 +6,9 @@
 public static class Routes
 {
     /// <summary>
-    /// The root route prefix for all Discord UI routes.
+    /// The root route prefix for all Admin UI routes.
     /// </summary>
-    const String Root = "/discord";
+    const String Root = "/admin";
 
     /// <summary>
     /// Routes related to Discord configuration.

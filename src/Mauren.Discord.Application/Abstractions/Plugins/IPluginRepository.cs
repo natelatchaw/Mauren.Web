@@ -13,6 +13,10 @@ namespace Mauren.Discord.Application.Abstractions.Plugins;
 public interface IPluginRepository
 {
     /// <summary>
+    /// Occurs when the set of loaded plugins changes (after initialization, load, or unload).
+    /// </summary>
+    event Action? PluginsChanged;
+    /// <summary>
     /// Asynchronously discovers and loads plugin assemblies located at the specified virtual directory subpath.
     /// </summary>
     /// 

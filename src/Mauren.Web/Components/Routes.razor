@@ -1,7 +1,6 @@
-﻿@using System
-@using System.Collections.Generic
-@using System.Reflection
+﻿@using System.Reflection
 @using Mauren.Extensions.Plugins.AspNetCore
+@using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Components.Routing
 @using Microsoft.Extensions.DependencyInjection
 @implements IDisposable
@@ -13,7 +12,25 @@
 
         <MainLayout>
 
-            <RouteView RouteData="routeData" />
+            <AuthorizeRouteView RouteData="routeData">
+                <Authorizing>
+                    <div class="container-fluid p-3">
+                        <div class="alert alert-info mb-0" role="status">
+                            Checking authorization...
+                        </div>
+                    </div>
+                </Authorizing>
+                <NotAuthorized>
+                    @if (context.User.Identity?.IsAuthenticated is true)
+                    {
+                        <AccessDenied />
+                    }
+                    else
+                    {
+                        <RedirectToLogin />
+                    }
+                </NotAuthorized>
+            </AuthorizeRouteView>
 
         </MainLayout>
 

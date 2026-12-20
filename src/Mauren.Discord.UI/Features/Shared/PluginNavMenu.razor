@@ -1,0 +1,62 @@
+﻿@using System
+@using System.Collections.Generic
+@using System.Threading.Tasks
+@using Mauren.Discord.Application.Abstractions.Messaging
+@using Mauren.Discord.Application.Abstractions.Plugins
+@using Mauren.Discord.Application.Features.Plugins
+@using Microsoft.AspNetCore.Components.Routing
+@implements IDisposable
+@inject IDispatcher Dispatcher
+@inject IPluginRepository PluginRepository
+
+@foreach (UserPluginNavigationItem plugin in _plugins)
+{
+    <li class="nav-item">
+        <NavLink class="nav-link d-flex align-items-center gap-2"
+                 href="@plugin.Entrypoint"
+                 Match="NavLinkMatch.Prefix">
+
+            @if (plugin.Icon is { } iconUri)
+            {
+                <img src="@iconUri" alt="" width="18" height="18" class="rounded-1 object-fit-cover" />
+            }
+            else
+            {
+                <i class="bi bi-puzzle" aria-hidden="true"></i>
+            }
+
+            <span>@plugin.Name</span>
+
+        </NavLink>
+    </li>
+}
+
+@code {
+    private IReadOnlyList<UserPluginNavigationItem> _plugins = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        PluginRepository.PluginsChanged += OnPluginsChanged;
+        await LoadPluginsAsync();
+    }
+
+    private async Task LoadPluginsAsync()
+    {
+        Result<IReadOnlyList<UserPluginNavigationItem>> result =
+            await Dispatcher.DispatchAsync<GetUserPluginsQuery, IReadOnlyList<UserPluginNavigationItem>>(new GetUserPluginsQuery());
+
+        if (result.TryGetValue(out IReadOnlyList<UserPluginNavigationItem>? plugins))
+        {
+            _plugins = plugins;
+        }
+    }
+
+    private void OnPluginsChanged() => _ = InvokeAsync(async () =>
+    {
+        await LoadPluginsAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose() =>
+        PluginRepository.PluginsChanged -= OnPluginsChanged;
+}

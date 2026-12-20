@@ -29,9 +29,11 @@ public static class ServiceCollectionExtensions
         // Get the current assembly
         Assembly assembly = Assembly.GetExecutingAssembly();
 
-        // Add the command dispatcher as a singleton service
-        services.AddSingleton<IDispatcher, Dispatcher>();
+        // Add the command dispatcher as a scoped service so handlers/behaviors can resolve scoped dependencies
+        services.AddScoped<IDispatcher, Dispatcher>();
 
+        // Register command behavior for authorization
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(AuthorizationPipelineBehavior<,>));
         // Register command behavior for validation
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 

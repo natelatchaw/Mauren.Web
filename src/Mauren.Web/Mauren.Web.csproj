@@ -51,6 +51,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Mauren.Discord.Infrastructure.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Folder Include="Content\" />
     <Folder Include="Content\Plugins\" />
   </ItemGroup>

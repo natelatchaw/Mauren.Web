@@ -1,0 +1,15 @@
+﻿@using Mauren.Discord.Application
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Route("/")]
+
+<div class="container">
+    
+    <AuthorizeView Policy="@Policies.Administrator">
+        
+    </AuthorizeView>
+    
+</div>
+
+@code {
+    
+}
