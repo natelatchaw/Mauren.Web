@@ -10,10 +10,11 @@ namespace Mauren.Web;
 /// <summary>
 /// Evaluates named authorization policies against the current Blazor/HTTP <see cref="AuthenticationState"/>.
 /// </summary>
-internal sealed class RequestAuthorizer : IRequestAuthorizer
+internal sealed class RequestAuthorizer : IRequestAuthorizer, IDisposable
 {
     private readonly IAuthorizationService _authorizationService;
     private readonly AuthenticationStateProvider _authenticationStateProvider;
+    private Task<AuthenticationState>? _authenticationStateTask;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="RequestAuthorizer"/> class.
@@ -26,13 +27,22 @@ internal sealed class RequestAuthorizer : IRequestAuthorizer
     {
         _authorizationService = authorizationService;
         _authenticationStateProvider = authenticationStateProvider;
+        _authenticationStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
     }
 
     /// <inheritdoc/>
     async ValueTask<Boolean> IRequestAuthorizer.AuthorizeAsync(String policy, CancellationToken cancellationToken)
     {
-        AuthenticationState authenticationState = await _authenticationStateProvider.GetAuthenticationStateAsync();
+        _authenticationStateTask ??= _authenticationStateProvider.GetAuthenticationStateAsync();
+        AuthenticationState authenticationState = await _authenticationStateTask;
         AuthorizationResult result = await _authorizationService.AuthorizeAsync(authenticationState.User, policy);
         return result.Succeeded;
     }
+
+    /// <inheritdoc/>
+    public void Dispose() =>
+        _authenticationStateProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+
+    private void OnAuthenticationStateChanged(Task<AuthenticationState> task) =>
+        _authenticationStateTask = task;
 }
