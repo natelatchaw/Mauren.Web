@@ -100,24 +100,24 @@ public sealed class UserPluginAuthorizationTests
         String entrypoint,
         Boolean requiresAuth,
         params String[] policies) => new()
-    {
-        Id = id,
-        Subpath = id,
-        Metadata = new PluginMetadata
         {
-            Name = name,
-            Entrypoint = entrypoint,
-        },
-        PageAuthorizations =
-        [
-            new PluginPageAuthorization
+            Id = id,
+            Subpath = id,
+            Metadata = new PluginMetadata
             {
-                Route = entrypoint,
-                RequiresAuthentication = requiresAuth,
-                Policies = policies,
+                Name = name,
+                Entrypoint = entrypoint,
             },
-        ],
-    };
+            PageAuthorizations =
+            [
+                new PluginPageAuthorization
+                {
+                    Route = entrypoint,
+                    RequiresAuthentication = requiresAuth,
+                    Policies = policies,
+                },
+            ],
+        };
 
     private sealed class StubPluginRepository(IEnumerable<PluginManifest> manifests) : IPluginRepository
     {

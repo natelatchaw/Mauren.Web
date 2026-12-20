@@ -107,11 +107,11 @@ public static class ProgramExtensions
         services.AddCascadingAuthenticationState();
         services.AddCurrentUser<CurrentUser>();
         services.AddScoped<IRequestAuthorizer, RequestAuthorizer>();
-        
+
         // Add Data Protection services
         services.AddDataProtection()
             .SetApplicationName("Mauren.Web");
-        
+
         // Configure Key Management options
         services.AddOptions<KeyManagementOptions>()
             .Configure<IFileProvider, ILoggerFactory>((keyManagementOptions, fileProvider, loggerFactory) =>
@@ -187,7 +187,7 @@ public static class ProgramExtensions
     {
         // Get Configuration instance
         IConfiguration configuration = application.ApplicationServices.GetRequiredService<IConfiguration>();
-        
+
         // If the current hosting environment is a development environment
         if (environment.IsDevelopment())
         {
@@ -202,7 +202,7 @@ public static class ProgramExtensions
             // Use HSTS
             application.UseHsts();
         }
-        
+
         ForwardedHeadersOptions forwardedHeaders = application.ApplicationServices
             .GetRequiredService<IOptions<ForwardedHeadersOptions>>()
             .Value;
@@ -265,7 +265,7 @@ public static class ProgramExtensions
                                      && returnUrl.StartsWith('/')
                                      && !returnUrl.StartsWith("//")
                                      && !returnUrl.StartsWith("/\\");
-                
+
                 String redirectUri = isValidUrl ? returnUrl! : "/";
                 AuthenticationProperties properties = new() { RedirectUri = redirectUri };
                 IList<String> schemes =

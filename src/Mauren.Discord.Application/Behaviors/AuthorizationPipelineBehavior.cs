@@ -16,7 +16,7 @@ internal sealed class AuthorizationPipelineBehavior<TRequest, TResult> : IPipeli
         .Select(authorizePolicyAttribute => authorizePolicyAttribute.Policy)
         .Distinct(StringComparer.Ordinal)
         .ToArray();
-    
+
     private readonly IRequestAuthorizer _requestAuthorizer;
 
     public AuthorizationPipelineBehavior(IRequestAuthorizer requestAuthorizer)
@@ -40,7 +40,7 @@ internal sealed class AuthorizationPipelineBehavior<TRequest, TResult> : IPipeli
                 return CreateUnauthorizedResult();
             }
         }
-        
+
         return await next();
     }
 
@@ -62,7 +62,7 @@ internal sealed class AuthorizationPipelineBehavior<TRequest, TResult> : IPipeli
             Object? result = failureMethod.Invoke(null, [message])!;
             return (TResult)result;
         }
-        
+
         throw new UnauthorizedAccessException(message);
     }
 }
