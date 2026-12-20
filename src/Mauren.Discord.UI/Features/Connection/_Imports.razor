@@ -1,1 +1,4 @@
-@layout Mauren.Discord.UI.Features.Connection.Layout
+@using Mauren.Discord.Application
+@using Microsoft.AspNetCore.Authorization
+@layout Mauren.Discord.UI.Features.Shared.AdminLayout
+@attribute [Authorize(Policy = Policies.Administrator)]

@@ -47,7 +47,7 @@ The **Mauren.Web** plugin manifest provides an ASP.NET Core / Blazor host applic
 
 ```json
 {
-  "$schema": "https://natelatchaw.github.io/Mauren.Web/schemas/v0.1.0-preview.4/plugin.schema.json",
+  "$schema": "https://natelatchaw.github.io/Mauren.Web/schemas/v0.1.0-preview.5/plugin.schema.json",
   "Name": "Example Plugin",
   "Description": "Provides example slash commands, modals, APIs, and a dashboard.",
   "Version": "1.0.0",
@@ -76,7 +76,7 @@ The **Mauren.Web** plugin manifest provides an ASP.NET Core / Blazor host applic
 | `Description` | `string` | `string?` | Optional | Human-readable summary of the plugin. |
 | `Version` | `string` | `System.Version?` | Recommended | **CRITICAL:** Deserialized directly as `.NET` `System.Version`. **MUST contain 2 to 4 dot-separated non-negative integers** (`"1.0"`, `"1.0.0"`, `"1.2.3.4"`). Single numbers (`"1"`) or SemVer suffixes (`"1.0.0-alpha"`, `"1.0.0+abc"`) **throw a deserialization exception** and discard the entire manifest. |
 | `Icon` | `string` | `Uri?` | Optional | Cover icon reference: either a plugin-scoped relative image path (e.g. `"./icon.png"`, `"assets/logo.webp"`) resolved to a `data:` URI, or an `https://` URL. Defaults to `"icon.png"` at the archive root if omitted. |
-| `Entrypoint` | `string` | `string?` | Optional | Local relative route to the plugin's primary entry point page (trimmed; **MUST start with `/` and MUST NOT start with `//`**). Used by the **Open** link on the **Installed Plugins** tile (`/discord/plugins/installed`). |
+| `Entrypoint` | `string` | `string?` | Optional | Local relative route to the plugin's primary entry point page (trimmed; **MUST start with `/` and MUST NOT start with `//`**). Used by the **Open** link on the **Installed Plugins** tile (`/admin/plugins/installed`) and in the top navbar (filtered automatically by the target `@page`'s `[Authorize]`/`[AllowAnonymous]` attributes). |
 | `Pages` | `array` | `IReadOnlyList<PluginPageMetadata>` | Optional | Additional navigation links exposed by the plugin manifest. |
 
 ### 4.3 `Pages` Entry Validation Rules

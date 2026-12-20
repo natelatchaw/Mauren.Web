@@ -22,6 +22,32 @@ public class PluginManifest
     /// Gets the parsed <c>plugin.json</c> metadata, or <see langword="null"/> if absent or invalid.
     /// </summary>
     public PluginMetadata? Metadata { get; init; }
+
+    /// <summary>
+    /// Gets the authorization requirements discovered on the plugin's Razor <c>@page</c> components.
+    /// </summary>
+    public IReadOnlyList<PluginPageAuthorization> PageAuthorizations { get; init; } = [];
+}
+
+/// <summary>
+/// Represents the authorization requirements discovered on a plugin's Razor <c>@page</c> component.
+/// </summary>
+public sealed class PluginPageAuthorization
+{
+    /// <summary>
+    /// Gets the route template declared on the page component.
+    /// </summary>
+    public required String Route { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the page requires an authenticated user.
+    /// </summary>
+    public Boolean RequiresAuthentication { get; init; }
+
+    /// <summary>
+    /// Gets the named authorization policies required by the page.
+    /// </summary>
+    public IReadOnlyList<String> Policies { get; init; } = [];
 }
 
 /// <summary>

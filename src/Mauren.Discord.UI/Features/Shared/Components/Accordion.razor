@@ -1,0 +1,35 @@
+﻿@inject NavigationManager NavigationManager
+
+<div class="accordion-item bg-transparent border-0">
+    
+    <AccordionHeader Identifier="@Identifier" RelativePath="@RelativePath">
+        
+        @Header
+
+    </AccordionHeader>
+    
+    <AccordionBody Identifier="@Identifier" RelativePath="@RelativePath" Parent="@Parent">
+        
+        @Body
+        
+    </AccordionBody>
+    
+</div>
+
+@code {
+    [Parameter]
+    public required String Parent { get; set; }
+    
+    [Parameter]
+    public required String Identifier { get; set; }
+    
+    [Parameter]
+    public required String RelativePath { get; set; }
+    
+    [Parameter]
+    public required RenderFragment Header { get; set; }
+    
+    [Parameter]
+    public required RenderFragment Body { get; set; }
+    
+}

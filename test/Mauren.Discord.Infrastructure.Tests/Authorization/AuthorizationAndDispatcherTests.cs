@@ -1,5 +1,7 @@
 using Mauren.Discord.Application;
+using Mauren.Discord.Application.Abstractions;
 using Mauren.Discord.Application.Abstractions.Messaging;
+using Mauren.Discord.Application.Abstractions.Validation;
 using Mauren.Discord.Application.Extensions;
 using Mauren.Web;
 using Microsoft.AspNetCore.Authorization;
@@ -133,6 +135,7 @@ public sealed class AuthorizationAndDispatcherTests
         ServiceCollection services = new();
         services.AddLogging();
         services.AddCQRSPipeline();
+        services.AddScoped<IRequestAuthorizer>(_ => new FakeRequestAuthorizer(_ => true));
         services.AddScoped<ScopedTestDependency>();
         services.AddTransient<ICommandHandler<TestScopedCommand, Result>, TestScopedCommandHandler>();
 
@@ -151,6 +154,166 @@ public sealed class AuthorizationAndDispatcherTests
         Result result = await dispatcher.DispatchAsync(new TestScopedCommand());
 
         Assert.True(result.IsSuccess);
+    }
+
+    [Fact]
+    public async Task AuthorizationPipelineBehavior_SkipsAuthorizerWhenRequestHasNoAuthorizePolicyAttribute()
+    {
+        FakeRequestAuthorizer authorizer = new(_ => false);
+        ServiceCollection services = new();
+        services.AddLogging();
+        services.AddCQRSPipeline();
+        services.AddScoped<IRequestAuthorizer>(_ => authorizer);
+        services.AddScoped<ScopedTestDependency>();
+        services.AddTransient<ICommandHandler<TestScopedCommand, Result>, TestScopedCommandHandler>();
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        using IServiceScope scope = provider.CreateScope();
+        IDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
+
+        Result result = await dispatcher.DispatchAsync(new TestScopedCommand());
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(authorizer.RequestedPolicies);
+    }
+
+    [Fact]
+    public async Task AuthorizationPipelineBehavior_BlocksUnauthorizedCommandWithoutInvokingHandler()
+    {
+        FakeRequestAuthorizer authorizer = new(_ => false);
+        InvocationCounter counter = new();
+        ServiceCollection services = new();
+        services.AddLogging();
+        services.AddCQRSPipeline();
+        services.AddScoped<IRequestAuthorizer>(_ => authorizer);
+        services.AddSingleton(counter);
+        services.AddTransient<ICommandHandler<ProtectedCommand, Result>, ProtectedCommandHandler>();
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        using IServiceScope scope = provider.CreateScope();
+        IDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
+
+        Result result = await dispatcher.DispatchAsync(new ProtectedCommand());
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal([Policies.Administrator], authorizer.RequestedPolicies);
+        Assert.Equal(0, counter.Count);
+    }
+
+    [Fact]
+    public async Task AuthorizationPipelineBehavior_BlocksUnauthorizedQueryReturningTypedResult()
+    {
+        FakeRequestAuthorizer authorizer = new(_ => false);
+        InvocationCounter counter = new();
+        ServiceCollection services = new();
+        services.AddLogging();
+        services.AddCQRSPipeline();
+        services.AddScoped<IRequestAuthorizer>(_ => authorizer);
+        services.AddSingleton(counter);
+        services.AddTransient<IQueryHandler<ProtectedQuery, Result<String>>, ProtectedQueryHandler>();
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        using IServiceScope scope = provider.CreateScope();
+        IDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
+
+        Result<String> result = await dispatcher.DispatchAsync<ProtectedQuery, String>(new ProtectedQuery());
+
+        Assert.False(result.IsSuccess);
+        Assert.Null(result.Value);
+        Assert.Equal([Policies.Administrator], authorizer.RequestedPolicies);
+        Assert.Equal(0, counter.Count);
+    }
+
+    [Fact]
+    public async Task AuthorizationPipelineBehavior_AllowsAuthorizedRequestToReachHandler()
+    {
+        FakeRequestAuthorizer authorizer = new(policy => policy == Policies.Administrator);
+        InvocationCounter counter = new();
+        ServiceCollection services = new();
+        services.AddLogging();
+        services.AddCQRSPipeline();
+        services.AddScoped<IRequestAuthorizer>(_ => authorizer);
+        services.AddSingleton(counter);
+        services.AddTransient<ICommandHandler<ProtectedCommand, Result>, ProtectedCommandHandler>();
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        using IServiceScope scope = provider.CreateScope();
+        IDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
+
+        Result result = await dispatcher.DispatchAsync(new ProtectedCommand());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal([Policies.Administrator], authorizer.RequestedPolicies);
+        Assert.Equal(1, counter.Count);
+    }
+
+    [Fact]
+    public async Task AuthorizationPipelineBehavior_RunsBeforeValidationBehavior()
+    {
+        FakeRequestAuthorizer authorizer = new(_ => false);
+        InvocationCounter counter = new();
+        ServiceCollection services = new();
+        services.AddLogging();
+        services.AddCQRSPipeline();
+        services.AddScoped<IRequestAuthorizer>(_ => authorizer);
+        services.AddSingleton(counter);
+        services.AddTransient<IValidator<ProtectedCommand>, AlwaysInvalidProtectedCommandValidator>();
+        services.AddTransient<ICommandHandler<ProtectedCommand, Result>, ProtectedCommandHandler>();
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        using IServiceScope scope = provider.CreateScope();
+        IDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
+
+        Result result = await dispatcher.DispatchAsync(new ProtectedCommand());
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(0, counter.Count);
+    }
+
+    private sealed class FakeRequestAuthorizer(Func<String, Boolean> evaluate) : IRequestAuthorizer
+    {
+        public List<String> RequestedPolicies { get; } = [];
+
+        public ValueTask<Boolean> AuthorizeAsync(String policy, CancellationToken cancellationToken = default)
+        {
+            RequestedPolicies.Add(policy);
+            return ValueTask.FromResult(evaluate(policy));
+        }
+    }
+
+    private sealed class InvocationCounter
+    {
+        public Int32 Count { get; set; }
+    }
+
+    [AuthorizePolicy(Policies.Administrator)]
+    private readonly record struct ProtectedCommand;
+
+    private sealed class ProtectedCommandHandler(InvocationCounter counter) : ICommandHandler<ProtectedCommand, Result>
+    {
+        public ValueTask<Result> HandleAsync(ProtectedCommand command, CancellationToken cancellationToken = default)
+        {
+            counter.Count++;
+            return ValueTask.FromResult(Result.Success());
+        }
+    }
+
+    private sealed class AlwaysInvalidProtectedCommandValidator : IValidator<ProtectedCommand>
+    {
+        public IEnumerable<ValidationError> Validate(ProtectedCommand instance) =>
+            [new ValidationError("Test", "Should not run when unauthorized.")];
+    }
+
+    [AuthorizePolicy(Policies.Administrator)]
+    private readonly record struct ProtectedQuery;
+
+    private sealed class ProtectedQueryHandler(InvocationCounter counter) : IQueryHandler<ProtectedQuery, Result<String>>
+    {
+        public ValueTask<Result<String>> HandleAsync(ProtectedQuery query, CancellationToken cancellationToken = default)
+        {
+            counter.Count++;
+            return ValueTask.FromResult(Result<String>.Success("secret"));
+        }
     }
 
     private sealed class ScopedTestDependency

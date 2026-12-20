@@ -1,0 +1,21 @@
+@using Microsoft.AspNetCore.Components
+@inject NavigationManager NavigationManager
+
+<li class="nav-item">
+
+    <a class="nav-link d-flex align-items-center gap-2 @(IsAdminRoute ? "active" : "")"
+       href="@Routes.Configuration.Status">
+
+        <i class="bi bi-shield-lock" aria-hidden="true"></i>
+
+        <span>Admin</span>
+
+    </a>
+
+</li>
+
+@code {
+    private Boolean IsAdminRoute =>
+        NavigationManager.ToBaseRelativePath(NavigationManager.Uri)
+            .StartsWith("admin", StringComparison.OrdinalIgnoreCase);
+}

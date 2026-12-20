@@ -1,4 +1,5 @@
 ﻿using System;
+using Mauren.Discord.Application.Abstractions.Messaging;
 
 namespace Mauren.Discord.Application.Features.Configuration;
 
@@ -9,4 +10,5 @@ namespace Mauren.Discord.Application.Features.Configuration;
 /// <param name="NewToken">
 /// The new Discord bot token to be applied.
 /// </param>
+[AuthorizePolicy(Policies.Administrator)]
 public record UpdateTokenCommand(String NewToken);

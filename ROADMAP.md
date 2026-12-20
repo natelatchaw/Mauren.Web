@@ -41,9 +41,9 @@ Work in this order to resolve the production `50035` command sync incident first
    - [ ] `PERF-01` *(root — consolidate `GetGuildsQuery` & eliminate N+1 `GetUsersAsync()`)*
    - [ ] `FEAT-04` ← `FEAT-03`, `PERF-01` *(plugin-grouped UI at `/discord/plugins/commands`)*
    - [ ] `ARCH-01` ← `BUG-01` *(external plugin audit & `INTERFACE.md` update)*
-4. [ ] **Phase 4 — P1 Admin Area & OIDC RBAC:**
+4. [x] **Phase 4 — P1 Admin Area & OIDC RBAC:**
    - [x] `BUG-04` *(root — fail-closed `Policies.Administrator` & OIDC role mapping)*
-   - [ ] `FEAT-05` ← `BUG-03`, `BUG-04` *(`/admin/*` migration, 3-layer defense-in-depth auth, user-scoped main site; Blazor auth plumbing & `/auth/*` endpoints wired)*
+   - [x] `FEAT-05` ← `BUG-03`, `BUG-04` *(`/admin/*` migration, 3-layer defense-in-depth auth, user-scoped plugin navbar)*
 5. [ ] **Phase 5 — P1/P2 Architecture, Cleanup & Hygiene:**
    - [ ] `ARCH-02` ← `BUG-06` *(immutable `Result` & unified validation error channel)*
    - [ ] `ARCH-03` ← `CONC-06` *(shared reactive options worker helper)*
@@ -95,7 +95,7 @@ flowchart TD
 
     subgraph P4["Phase 4 — P1 Admin Area & OIDC RBAC"]
         BUG04["BUG-04: Fail-closed OIDC policies"]:::done
-        FEAT05["FEAT-05: /admin/* & 3-layer auth"]:::todo
+        FEAT05["FEAT-05: /admin/* & 3-layer auth"]:::done
     end
 
     subgraph P5["Phase 5 — P1/P2 Architecture, Cleanup & Hygiene"]
@@ -193,7 +193,7 @@ flowchart TD
 | `FEAT-02` | **P1** | [ ] | `FEAT-01` | `Application` / `Infrastructure` | Individual command deploy/unsync & disabled-aware bulk sync |
 | `FEAT-03` | **P1** | [ ] | `FEAT-02` | `Application` | Remote Discord command inspection & cross-scope duplicate remediation workflows |
 | `FEAT-04` | **P1** | [ ] | `FEAT-03`, `PERF-01` | `UI` | Nested plugin-grouped command management UI at `/discord/plugins/commands` |
-| `FEAT-05` | **P1** | [ ] | `BUG-03`, `BUG-04` | `Web` / `UI` / `Application` | Migrate admin area to `/admin/*`, enforce 3-layer OIDC RBAC & build user-scoped main site |
+| `FEAT-05` | **P1** | [x] | `BUG-03`, `BUG-04` | `Web` / `UI` / `Application` | Migrate admin area to `/admin/*`, enforce 3-layer OIDC RBAC & user-scoped plugin nav |
 | `FEAT-06` | **P1** | [ ] | `DEVX-01` | `Web` | Add anonymous `GET /healthz` endpoint for container health monitoring |
 | `FEAT-07` | **P2** | [ ] | `ARCH-01` | `Web` / `INTERFACE.md` | *(Optional)* Narrow `IPluginInteractionExecutor` facade for unrouted plugin interactions |
 | `TEST-01` | **P2** | [ ] | `CONC-01`, `CONC-04`, `BUG-03`, `BUG-08`, `ARCH-02`, `FEAT-04`, `FEAT-05` | `Test` | Create `test/Mauren.Discord.Infrastructure.Tests/` covering Phases 1–6 invariants |
@@ -583,16 +583,16 @@ flowchart TD
   - Commands group cleanly under parent plugins with indented subcommands.
   - Actions work reliably under Blazor SSR + Enhanced Navigation.
 
-### [ ] `FEAT-05` (`P1`) — Admin Area Migration (`/admin/*`), 3-Layer OIDC RBAC & User-Scoped Main Site
-- **Target Package:** `Mauren.Web`, `Mauren.Discord.UI`, `Mauren.Discord.Application`
+### [x] `FEAT-05` (`P1`) — Admin Area Migration (`/admin/*`), 3-Layer OIDC RBAC & User-Scoped Main Site
+- **Target Package:** `Mauren.Web`, `Mauren.Discord.UI`, `Mauren.Discord.Application`, `Mauren.Discord.Infrastructure`, `Mauren.Discord.Core`
 - **Goal:**
   - Move `Configuration`, `Connection`, and `Plugins` UI into an OIDC-protected `/admin/*` area, free `/` for user-scoped features, and show the **Admin** navbar link **only** to Administrators.
 - **Architectural Design Direction & Learning Topics:**
-  - Wire Blazor auth in `Program.cs`: `AddCascadingAuthenticationState()`, `AddCurrentUser<CurrentUser>()` *(wired)*, `LoginPath = "/auth/login"`, `AccessDeniedPath = "/access-denied"`, `GET /auth/login`, `POST /auth/logout`, and `AccessDenied.razor` *(wired, along with `<AuthorizeRouteView>` in `Routes.razor` & `RedirectToLogin.razor`)*.
-  - Migrate `Routes.Root` from `/discord` → `/admin` (100 MB upload middleware follows `Routes.Plugins.Upload` automatically; optionally redirect legacy `/discord/{**rest}`).
-  - **3-layer defense-in-depth:** (1) `<AuthorizeRouteView>` in `Routes.razor`, (2) `@attribute [Authorize(Policy = Policies.Administrator)]` in admin feature `_Imports.razor`, (3) `AuthorizationPipelineBehavior` inside CQRS dispatcher (requires `BUG-03`).
-  - Split `MainLayout.razor` vs. `AdminLayout.razor` + `AdminNavMenu.razor`; wrap Admin link in `<AuthorizeView Policy="@Policies.Administrator">`.
-  - Replace `/` redirect with user-facing `Home.razor` and `/account`; optionally extend `PluginPageManifest` (`PluginMetadata.cs` & `INTERFACE.md` Section 8.4) with `Policy`.
+  - Wire Blazor auth in `Program.cs`: `AddCascadingAuthenticationState()`, `AddCurrentUser<CurrentUser>()`, `AddScoped<IRequestAuthorizer, RequestAuthorizer>()`, `LoginPath = "/auth/login"`, `AccessDeniedPath = "/access-denied"`, `GET /auth/login`, `POST /auth/logout`, and `AccessDenied.razor`.
+  - Migrate `Routes.Root` from `/discord` → `/admin` (100 MB upload middleware follows `Routes.Plugins.Upload` automatically).
+  - **3-layer defense-in-depth:** (1) `<AuthorizeRouteView>` in `Routes.razor`, (2) `@attribute [Authorize(Policy = Policies.Administrator)]` in admin feature `_Imports.razor`, (3) `AuthorizationPipelineBehavior` + `[AuthorizePolicy]` inside CQRS dispatcher (`BUG-03`).
+  - Consolidated navbar: `AdminNavMenu.razor` (single **Admin** link gated by `<AuthorizeView Policy="@Policies.Administrator">`) + responsive offcanvas `AdminLayout.razor` / `SidebarPane.razor` with `AccordionMenu.razor`; `PluginNavMenu.razor` + `GetUserPluginsQuery` + `PluginPageAuthorizationScanner` for user-scoped plugin entrypoints.
+  - Replaced `/` redirect with user-facing `Home.razor`.
 - **Acceptance Criteria:**
   - Anonymous users see no Admin link and are challenged to OIDC login on `/admin/*`.
   - Signed-in non-admins never receive the Admin link in HTML and receive `403` / `/access-denied` on `/admin/*` or admin commands.
@@ -618,9 +618,9 @@ flowchart TD
 
 ### [ ] `TEST-01` (`P2`) — Automated Regression Test Suite (`test/Mauren.Discord.Infrastructure.Tests/`)
 - **Files & Symbols:**
-  - `test/Mauren.Discord.Infrastructure.Tests/Mauren.Discord.Infrastructure.Tests.csproj` *(created & added to `Mauren.Web.slnx`; `BUG-01`/`CONC-01`–`04`/`BUG-08`/`BUG-03`/`BUG-04` tests passing)*
+  - `test/Mauren.Discord.Infrastructure.Tests/Mauren.Discord.Infrastructure.Tests.csproj` *(created & added to `Mauren.Web.slnx`; `57` tests passing across Phase 1 & Phase 4)*
 - **Problem / Current Behavior:**
-  - `test/` now contains Phase 1 unit tests and `BUG-03`/`BUG-04` authorization & dispatcher tests (`Authorization/AuthorizationAndDispatcherTests.cs`), with remaining Phases 2–6 areas still pending automated tests.
+  - `test/` now contains Phase 1 unit tests and Phase 4 authorization/dispatcher/plugin-entrypoint tests (`Authorization/AuthorizationAndDispatcherTests.cs`, `Authorization/ForwardedHeadersEnvironmentShimTests.cs`, `Plugins/UserPluginAuthorizationTests.cs`), with remaining Phases 2, 3, and 5 areas still pending automated tests.
 - **Architectural Design Direction & Learning Topics:**
   - Cover:
     1. **`ModuleRepository`:** pre-flight duplicate rejection; rogue `AddModulesAsync` detection, reconciliation & unload cleanup; nested `[Group]` filtering; atomic rollback; `SemaphoreSlim` concurrency.

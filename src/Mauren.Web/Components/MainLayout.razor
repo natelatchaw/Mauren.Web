@@ -1,5 +1,8 @@
+@using Mauren.Discord.Application
 @using Microsoft.AspNetCore.Components
 @using Mauren.Discord.UI.Features.Shared
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
 
 <div class="d-flex flex-column min-vh-100">
 
@@ -24,9 +27,54 @@
             <div class="collapse navbar-collapse" id="mainNav">
 
                 <ul class="navbar-nav me-auto">
+                    
+                    <AuthorizeView Policy="@Policies.User">
+                        
+                        <Authorized>
+                            
+                            <PluginNavMenu />
+                            
+                        </Authorized>
+                        
+                    </AuthorizeView>
 
-                    <DiscordNavMenu />
+                    <AuthorizeView Policy="@Policies.Administrator">
 
+                        <Authorized>
+
+                            <AdminNavMenu/>
+
+                        </Authorized>
+
+                    </AuthorizeView>
+
+                </ul>
+                
+                <ul class="navbar-nav ms-auto">
+                    
+                    <AuthorizeView>
+                        
+                        <Authorized>
+                            <li class="nav-item d-flex align-items-center gap-2">
+                                <span class="navbar-text">@context.User.Identity?.Name</span>
+                                <form method="post" action="/auth/logout" class="m-0">
+                                    <AntiforgeryToken />
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm">Sign out</button>
+                                </form>
+                            </li>
+                        </Authorized>
+                        
+                        <NotAuthorized>
+                            <li class="nav-item d-flex align-items-center gap-2">
+                                <form method="post" action="/auth/login" class="m-0">
+                                    <AntiforgeryToken />
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm">Sign in</button>
+                                </form>
+                            </li>
+                        </NotAuthorized>
+                        
+                    </AuthorizeView>
+                    
                 </ul>
 
             </div>

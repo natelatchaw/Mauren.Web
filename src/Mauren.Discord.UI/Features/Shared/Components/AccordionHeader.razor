@@ -1,0 +1,33 @@
+﻿@inject NavigationManager NavigationManager
+
+<h2 class="accordion-header">
+            
+    <button class="accordion-button @(IsSection() ? "" : "collapsed") text-body bg-transparent shadow-none px-2 py-2 fw-semibold"
+            type="button"
+            data-bs-toggle="collapse"
+            data-bs-target="#@Identifier"
+            aria-expanded="@IsSection().ToString().ToLowerInvariant()">
+                
+        @ChildContent
+                
+    </button>
+            
+</h2>
+
+@code {
+    [Parameter]
+    public required String Identifier { get; set; }
+    
+    [Parameter]
+    public required String RelativePath { get; set; }
+    
+    [Parameter]
+    [EditorRequired]
+    public required RenderFragment ChildContent { get; set; }
+
+    private Boolean IsSection()
+    {
+        String relativePath = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        return relativePath.StartsWith(RelativePath, StringComparison.OrdinalIgnoreCase);
+    }
+}
