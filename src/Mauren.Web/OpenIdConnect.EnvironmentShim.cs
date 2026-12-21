@@ -119,7 +119,7 @@ public static class OpenIdConnectEnvironmentShimExtensions
     /// </returns>
     public static IServiceCollection AddOpenIdConnectEnvironmentShim(this IServiceCollection services)
     {
-        services.PostConfigure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, (OpenIdConnectOptions options) =>
+        services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, (OpenIdConnectOptions options) =>
         {
             if (TryGetEnv("OIDC_AUTHORITY", out String authority))
                 options.Authority = authority;

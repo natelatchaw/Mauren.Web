@@ -4,6 +4,7 @@ using Mauren.Discord.Application.Abstractions.Messaging;
 using Mauren.Discord.Application.Abstractions.Validation;
 using Mauren.Discord.Application.Extensions;
 using Mauren.Web;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -268,6 +269,42 @@ public sealed class AuthorizationAndDispatcherTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal(0, counter.Count);
+    }
+
+    [Fact]
+    public void AddOpenIdConnectEnvironmentShim_UpdatesMetadataAddressWhenAuthorityIsOverridden()
+    {
+        String? originalAuthority = Environment.GetEnvironmentVariable("OIDC_AUTHORITY");
+        try
+        {
+            Environment.SetEnvironmentVariable("OIDC_AUTHORITY", "https://auth.example.org/application/o/mauren/");
+
+            IConfiguration configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<String, String?>
+                {
+                    [$"{OpenIdConnectAuthenticationConfigurationSections.Options}:Authority"] = "https://example.com",
+                    [$"{OpenIdConnectAuthenticationConfigurationSections.Options}:ClientId"] = "test",
+                    [$"{OpenIdConnectAuthenticationConfigurationSections.Options}:ClientSecret"] = "test",
+                })
+                .Build();
+
+            ServiceCollection services = new();
+            services.AddLogging();
+            services.AddOpenIdConnectAuthentication(configuration);
+            services.AddOpenIdConnectEnvironmentShim();
+
+            using ServiceProvider provider = services.BuildServiceProvider();
+            OpenIdConnectOptions options = provider
+                .GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<OpenIdConnectOptions>>()
+                .Get(OpenIdConnectDefaults.AuthenticationScheme);
+
+            Assert.Equal("https://auth.example.org/application/o/mauren/", options.Authority);
+            Assert.Equal("https://auth.example.org/application/o/mauren/.well-known/openid-configuration", options.MetadataAddress);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("OIDC_AUTHORITY", originalAuthority);
+        }
     }
 
     private sealed class FakeRequestAuthorizer(Func<String, Boolean> evaluate) : IRequestAuthorizer
