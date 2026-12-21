@@ -1,0 +1,17 @@
+@page "/access-denied"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Web
+@attribute [AllowAnonymous]
+
+<PageTitle>Access Denied</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="alert alert-danger d-flex align-items-center gap-3" role="alert">
+        <i class="bi bi-shield-lock-fill fs-3"></i>
+        <div>
+            <h4 class="alert-heading mb-1">Access Denied</h4>
+            <p class="mb-0">You are signed in, but your account does not have the required role or policy to view this page.</p>
+        </div>
+    </div>
+    <a class="btn btn-outline-secondary" href="/">Return Home</a>
+</div>

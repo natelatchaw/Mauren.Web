@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -9,15 +11,24 @@ using Discord.LibDave;
 using Discord.Rest;
 using Discord.Webhook;
 using Discord.WebSocket;
+using Mauren.Discord.Application.Abstractions;
 using Mauren.Web.Components;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Routes = Mauren.Discord.UI.Routes;
 
@@ -93,6 +104,35 @@ public static class ProgramExtensions
         services.AddOpenIdConnectAuthentication(configuration);
         services.AddOpenIdConnectAuthorization(configuration);
         services.AddOpenIdConnectEnvironmentShim();
+        services.AddCascadingAuthenticationState();
+        services.AddCurrentUser<CurrentUser>();
+        services.AddScoped<IRequestAuthorizer, RequestAuthorizer>();
+
+        // Add Data Protection services
+        services.AddDataProtection()
+            .SetApplicationName("Mauren.Web");
+
+        // Configure Key Management options
+        services.AddOptions<KeyManagementOptions>()
+            .Configure<IFileProvider, ILoggerFactory>((keyManagementOptions, fileProvider, loggerFactory) =>
+            {
+                // Get the root directory of the file provider
+                String? rootDirectoryPath = fileProvider switch
+                {
+                    PhysicalFileProvider physicalFileProvider => physicalFileProvider.Root,
+                    _ => fileProvider.GetFileInfo(String.Empty).PhysicalPath,
+                };
+
+                if (!String.IsNullOrWhiteSpace(rootDirectoryPath))
+                {
+                    String keysPath = Path.Combine(rootDirectoryPath, "DataProtection-Keys");
+                    DirectoryInfo keysDirectory = Directory.CreateDirectory(keysPath);
+                    keyManagementOptions.XmlRepository = new FileSystemXmlRepository(keysDirectory, loggerFactory);
+                }
+            });
+
+        services.Configure<ForwardedHeadersOptions>(configuration.GetSection("ForwardedHeaders"));
+        services.AddForwardedHeadersEnvironmentShim();
 
         // Add Discord application services
         services.AddDiscordApplicationServices();
@@ -145,6 +185,9 @@ public static class ProgramExtensions
     /// </param>
     public static void Configure(this IApplicationBuilder application, IWebHostEnvironment environment)
     {
+        // Get Configuration instance
+        IConfiguration configuration = application.ApplicationServices.GetRequiredService<IConfiguration>();
+
         // If the current hosting environment is a development environment
         if (environment.IsDevelopment())
         {
@@ -160,8 +203,20 @@ public static class ProgramExtensions
             application.UseHsts();
         }
 
-        // Use HTTPS Redirection
-        application.UseHttpsRedirection();
+        ForwardedHeadersOptions forwardedHeaders = application.ApplicationServices
+            .GetRequiredService<IOptions<ForwardedHeadersOptions>>()
+            .Value;
+
+        if (forwardedHeaders.ForwardedHeaders != ForwardedHeaders.None)
+        {
+            // Use Forwarded Headers
+            application.UseForwardedHeaders();
+        }
+        else
+        {
+            // Use HTTPS Redirection
+            application.UseHttpsRedirection();
+        }
 
         // Use Routing
         application.UseRouting();
@@ -176,15 +231,18 @@ public static class ProgramExtensions
         application.Use((httpContext, next) =>
         {
             // If the method/path match the expected values
-            if (HttpMethods.IsPost(httpContext.Request.Method) && httpContext.Request.Path.Equals(Routes.Plugins.Upload, StringComparison.OrdinalIgnoreCase))
+            if (HttpMethods.IsPost(httpContext.Request.Method) &&
+                httpContext.Request.Path.Equals(Routes.Plugins.Upload, StringComparison.OrdinalIgnoreCase))
             {
-                IHttpMaxRequestBodySizeFeature? sizeFeature = httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+                IHttpMaxRequestBodySizeFeature?
+                    sizeFeature = httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
                 if (sizeFeature is { IsReadOnly: false })
                 {
                     // Set max request body size to 100MB
                     sizeFeature.MaxRequestBodySize = 100 * 1024 * 1024;
                 }
             }
+
             return next(httpContext);
         });
 
@@ -200,9 +258,35 @@ public static class ProgramExtensions
             // Map static assets
             builder.MapStaticAssets();
 
-            // Redirect root to configured default path
-            builder.MapGet("/", (IOptionsMonitor<Routing> routing) =>
-                Results.Redirect(routing.CurrentValue.DefaultPath ?? "/"));
+            // OIDC login endpoint
+            builder.MapMethods("/auth/login", ["GET", "POST"], (String? returnUrl) =>
+            {
+                Boolean isValidUrl = !String.IsNullOrWhiteSpace(returnUrl)
+                                     && returnUrl.StartsWith('/')
+                                     && !returnUrl.StartsWith("//")
+                                     && !returnUrl.StartsWith("/\\");
+
+                String redirectUri = isValidUrl ? returnUrl! : "/";
+                AuthenticationProperties properties = new() { RedirectUri = redirectUri };
+                IList<String> schemes =
+                [
+                    OpenIdConnectDefaults.AuthenticationScheme
+                ];
+                return Results.Challenge(properties, schemes);
+            }).AllowAnonymous();
+
+            // OIDC logout endpoint
+            builder.MapMethods("/auth/logout", ["POST"], (String? returnUrl) =>
+            {
+                String redirectUri = "/";
+                AuthenticationProperties properties = new() { RedirectUri = redirectUri };
+                IList<String> schemes =
+                [
+                    CookieAuthenticationDefaults.AuthenticationScheme,
+                    OpenIdConnectDefaults.AuthenticationScheme,
+                ];
+                return Results.SignOut(properties, schemes);
+            }).AllowAnonymous();
 
             // Map Plugin endpoints, Razor components, and static assets
             builder.MapPluginEndpoints<IInteractionModuleBase>();

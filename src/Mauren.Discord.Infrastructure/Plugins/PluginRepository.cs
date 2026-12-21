@@ -56,6 +56,19 @@ internal class PluginRepository<TContract> : IPluginRepository<TContract>, IDisp
     private readonly SemaphoreSlim _syncLock = new(1, 1);
 
     /// <summary>
+    /// Completes once the initial <see cref="IPluginRepository.InitializeAsync"/> scan has finished.
+    /// </summary>
+    private readonly TaskCompletionSource _initializedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// Tracks whether <see cref="IPluginRepository.InitializeAsync"/> has been started.
+    /// </summary>
+    private volatile Boolean _initializationStarted;
+
+    /// <inheritdoc/>
+    public event Action? PluginsChanged;
+
+    /// <summary>
     /// Initializes a new instance of <see cref="PluginRepository{TContract}"/>.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
@@ -76,6 +89,7 @@ internal class PluginRepository<TContract> : IPluginRepository<TContract>, IDisp
     /// <inheritdoc/>
     async Task IPluginRepository.InitializeAsync(CancellationToken cancellationToken)
     {
+        _initializationStarted = true;
         await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -83,8 +97,11 @@ internal class PluginRepository<TContract> : IPluginRepository<TContract>, IDisp
         }
         finally
         {
+            _initializedTcs.TrySetResult();
             _syncLock.Release();
         }
+
+        PluginsChanged?.Invoke();
     }
 
     /// <inheritdoc/>
@@ -99,6 +116,8 @@ internal class PluginRepository<TContract> : IPluginRepository<TContract>, IDisp
         {
             _syncLock.Release();
         }
+
+        PluginsChanged?.Invoke();
     }
 
     /// <inheritdoc/>
@@ -113,6 +132,8 @@ internal class PluginRepository<TContract> : IPluginRepository<TContract>, IDisp
         {
             _syncLock.Release();
         }
+
+        PluginsChanged?.Invoke();
     }
 
     /// <inheritdoc/>
@@ -127,6 +148,8 @@ internal class PluginRepository<TContract> : IPluginRepository<TContract>, IDisp
         {
             _syncLock.Release();
         }
+
+        PluginsChanged?.Invoke();
     }
 
     /// <inheritdoc/>
@@ -157,12 +180,18 @@ internal class PluginRepository<TContract> : IPluginRepository<TContract>, IDisp
             Id = registration.Id,
             Subpath = registration.Subpath,
             Metadata = metadata,
+            PageAuthorizations = registration.PageAuthorizations,
         };
     }
 
     /// <inheritdoc/>
     async Task<IEnumerable<PluginManifest>> IPluginRepository.GetAllMetadata(CancellationToken cancellationToken)
     {
+        if (_initializationStarted)
+        {
+            await _initializedTcs.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         // Construct a collection to store retrieved plugin metadata
         IList<PluginManifest> results = [];
 
@@ -350,6 +379,7 @@ internal class PluginRepository<TContract> : IPluginRepository<TContract>, IDisp
                 Subpath = subpath,
                 FileInfo = pluginContext.SourceFile,
                 EntryAssemblyName = entryAssemblyName,
+                PageAuthorizations = PluginPageAuthorizationScanner.Scan(pluginContext.EntryAssembly),
             };
 
             _registry[pluginContext.Id] = pluginRegistration;

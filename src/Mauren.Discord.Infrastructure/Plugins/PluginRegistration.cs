@@ -1,5 +1,7 @@
-﻿using Microsoft.Extensions.FileProviders;
-using System;
+﻿using System;
+using System.Collections.Generic;
+using Mauren.Discord.Core;
+using Microsoft.Extensions.FileProviders;
 
 namespace Mauren.Discord.Infrastructure.Plugins;
 
@@ -27,5 +29,10 @@ internal class PluginRegistration
     /// Gets or sets the simple assembly name of the plugin's entry assembly.
     /// </summary>
     public required String EntryAssemblyName { get; init; }
+
+    /// <summary>
+    /// Gets the authorization requirements discovered on the plugin's Razor <c>@page</c> components.
+    /// </summary>
+    public IReadOnlyList<PluginPageAuthorization> PageAuthorizations { get; init; } = [];
 }
 

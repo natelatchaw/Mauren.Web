@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Mauren.Discord.Infrastructure\Mauren.Discord.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Mauren.Web\Mauren.Web.csproj" />
   </ItemGroup>
 
 </Project>

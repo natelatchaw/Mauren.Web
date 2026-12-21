@@ -5,10 +5,16 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Security.Claims;
+using System.Text.Json;
+using System.Threading.Tasks;
 
 namespace Mauren.Web;
 
@@ -77,7 +83,8 @@ public static class DependencyInjection
 
         authenticationBuilder.AddCookie((CookieAuthenticationOptions options) =>
         {
-
+            options.LoginPath = "/auth/login";
+            options.AccessDeniedPath = "/access-denied";
         });
 
         authenticationBuilder.AddOpenIdConnect();
@@ -107,6 +114,26 @@ public static class DependencyInjection
                 {
                     options.Scope.Add(JwtRegisteredClaimNames.Email);
                 }
+
+                Func<TokenValidatedContext, Task> existingTokenValidated = options.Events.OnTokenValidated;
+                options.Events.OnTokenValidated = async (TokenValidatedContext context) =>
+                {
+                    await existingTokenValidated(context);
+                    if (context.Principal?.Identity is ClaimsIdentity identity)
+                    {
+                        NormalizeRoleClaims(identity, monitor.CurrentValue.RoleClaimType);
+                    }
+                };
+
+                Func<UserInformationReceivedContext, Task> existingUserInfoReceived = options.Events.OnUserInformationReceived;
+                options.Events.OnUserInformationReceived = async (UserInformationReceivedContext context) =>
+                {
+                    await existingUserInfoReceived(context);
+                    if (context.Principal?.Identity is ClaimsIdentity identity)
+                    {
+                        NormalizeRoleClaims(identity, monitor.CurrentValue.RoleClaimType, context.User.RootElement);
+                    }
+                };
             });
 
         return services;
@@ -154,21 +181,57 @@ public static class DependencyInjection
         IConfigurationSection section = configuration.GetSection(OpenIdConnectAuthorizationConfigurationSections.RoleMappings);
         services.Configure<OpenIdConnectRoleMappings>(section)
             .AddOptions<AuthorizationOptions>()
-            .Configure<IOptionsMonitor<OpenIdConnectRoleMappings>>((AuthorizationOptions options, IOptionsMonitor<OpenIdConnectRoleMappings> monitor) =>
+            .Configure<IOptionsMonitor<OpenIdConnectRoleMappings>, ILoggerFactory>((AuthorizationOptions options, IOptionsMonitor<OpenIdConnectRoleMappings> monitor, ILoggerFactory loggerFactory) =>
             {
+                ILogger logger = loggerFactory.CreateLogger("Mauren.Web.Authorization");
                 OpenIdConnectRoleMappings roleMappings = monitor.CurrentValue;
-                if (roleMappings.Administrator is not null && roleMappings.Administrator.Any())
+
+                String[] adminRoles = NormalizeRoles(roleMappings.Administrator);
+                String[] userRoles = NormalizeRoles(roleMappings.User);
+
+                if (adminRoles.Length > 0)
                 {
                     options.AddPolicy(Policies.Administrator, (AuthorizationPolicyBuilder builder) =>
                     {
-                        builder.RequireRole(roleMappings.Administrator);
+                        builder.RequireRole(adminRoles);
                     });
                 }
-                if (roleMappings.User is not null && roleMappings.User.Any())
+                else
+                {
+                    logger.LogWarning(
+                        "No roles configured for policy '{Policy}'. Registering fail-closed policy; set OIDC_ADMIN_ROLES or {Section}:Administrator to grant access.",
+                        Policies.Administrator,
+                        OpenIdConnectAuthorizationConfigurationSections.RoleMappings);
+
+                    options.AddPolicy(Policies.Administrator, (AuthorizationPolicyBuilder builder) =>
+                    {
+                        builder.RequireAssertion(_ => false);
+                    });
+                }
+
+                // Administrators inherit standard User policy access.
+                String[] effectiveUserRoles = userRoles
+                    .Concat(adminRoles)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray();
+
+                if (effectiveUserRoles.Length > 0)
                 {
                     options.AddPolicy(Policies.User, (AuthorizationPolicyBuilder builder) =>
                     {
-                        builder.RequireRole(roleMappings.User);
+                        builder.RequireRole(effectiveUserRoles);
+                    });
+                }
+                else
+                {
+                    logger.LogWarning(
+                        "No roles configured for policy '{Policy}'. Registering fail-closed policy; set OIDC_USER_ROLES or {Section}:User to grant access.",
+                        Policies.User,
+                        OpenIdConnectAuthorizationConfigurationSections.RoleMappings);
+
+                    options.AddPolicy(Policies.User, (AuthorizationPolicyBuilder builder) =>
+                    {
+                        builder.RequireAssertion(_ => false);
                     });
                 }
             });
@@ -212,5 +275,94 @@ public static class DependencyInjection
         services.AddScoped<ICurrentUser, TCurrentUser>();
 
         return services;
+    }
+
+    /// <summary>
+    /// Normalizes role/group claims on <paramref name="identity"/> for <paramref name="roleClaimType"/>,
+    /// expanding JSON array claim values and extracting string or array payloads from <paramref name="userInfoRoot"/>.
+    /// </summary>
+    internal static void NormalizeRoleClaims(ClaimsIdentity identity, String roleClaimType, JsonElement? userInfoRoot = null)
+    {
+        if (String.IsNullOrWhiteSpace(roleClaimType))
+        {
+            return;
+        }
+
+        // Expand any JSON-array-typed role claims already present on the identity (e.g. from ID token).
+        List<Claim> jsonArrayClaims = identity.Claims
+            .Where(c => String.Equals(c.Type, roleClaimType, StringComparison.Ordinal)
+                && String.Equals(c.ValueType, JsonClaimValueTypes.JsonArray, StringComparison.Ordinal))
+            .ToList();
+
+        foreach (Claim arrayClaim in jsonArrayClaims)
+        {
+            try
+            {
+                using JsonDocument doc = JsonDocument.Parse(arrayClaim.Value);
+                if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                {
+                    identity.RemoveClaim(arrayClaim);
+                    foreach (JsonElement element in doc.RootElement.EnumerateArray())
+                    {
+                        AddRoleClaimIfMissing(identity, roleClaimType, element);
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // Leave malformed claim untouched.
+            }
+        }
+
+        // Extract role/group claims from the UserInfo JSON payload when present.
+        if (userInfoRoot is JsonElement root
+            && root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty(roleClaimType, out JsonElement roleElement))
+        {
+            if (roleElement.ValueKind == JsonValueKind.String)
+            {
+                AddRoleClaimIfMissing(identity, roleClaimType, roleElement);
+            }
+            else if (roleElement.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement element in roleElement.EnumerateArray())
+                {
+                    AddRoleClaimIfMissing(identity, roleClaimType, element);
+                }
+            }
+        }
+    }
+
+    private static void AddRoleClaimIfMissing(ClaimsIdentity identity, String roleClaimType, JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.String)
+        {
+            return;
+        }
+
+        String? role = element.GetString();
+        if (String.IsNullOrWhiteSpace(role))
+        {
+            return;
+        }
+
+        if (identity.HasClaim(roleClaimType, role) is false)
+        {
+            identity.AddClaim(new Claim(roleClaimType, role, ClaimValueTypes.String, identity.AuthenticationType));
+        }
+    }
+
+    private static String[] NormalizeRoles(IEnumerable<String>? roles)
+    {
+        if (roles is null)
+        {
+            return Array.Empty<String>();
+        }
+
+        return roles
+            .Where(r => String.IsNullOrWhiteSpace(r) is false)
+            .Select(r => r.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
     }
 }

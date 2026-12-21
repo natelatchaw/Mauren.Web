@@ -1,4 +1,5 @@
 ﻿using System;
+using Mauren.Discord.Application.Abstractions.Messaging;
 
 namespace Mauren.Discord.Application.Features.Plugins;
 
@@ -9,4 +10,5 @@ namespace Mauren.Discord.Application.Features.Plugins;
 /// <param name="NewLocation">
 /// The new location of the plugin directory.
 /// </param>
+[AuthorizePolicy(Policies.Administrator)]
 public record UpdateLocationCommand(String NewLocation);

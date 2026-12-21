@@ -89,6 +89,7 @@ public sealed class UploadPluginCommandHandlerTests
     /// </summary>
     private sealed class StubPluginRepository : IPluginRepository
     {
+        public event Action? PluginsChanged { add { } remove { } }
         public List<String> ConflictingSubpathsToReturn { get; } = [];
 
         public HashSet<String> ThrowOnLoadSubpaths { get; } = new(StringComparer.OrdinalIgnoreCase);

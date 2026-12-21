@@ -1,6 +1,5 @@
 ﻿using Mauren.Discord.Application.Abstractions.Messaging;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,11 +14,6 @@ namespace Mauren.Discord.Application;
 internal class Dispatcher : IDispatcher
 {
     /// <summary>
-    /// The <see cref="ILogger{TCategoryName}"/> used to record operation logs.
-    /// </summary>
-    private readonly ILogger<Dispatcher> _logger;
-
-    /// <summary>
     /// A <see cref="IServiceProvider"/> for resolving <see cref="ICommandHandler"/> instances.
     /// </summary>
     private readonly IServiceProvider _serviceProvider;
@@ -27,11 +21,9 @@ internal class Dispatcher : IDispatcher
     /// <summary>
     /// Initializes a new instance of the <see cref="Dispatcher"/> class.
     /// </summary>
-    /// <param name="logger">The logger used to record operation logs.</param>
     /// <param name="serviceProvider">The service provider used to resolve handlers and pipeline behaviors.</param>
-    public Dispatcher(ILogger<Dispatcher> logger, IServiceProvider serviceProvider)
+    public Dispatcher(IServiceProvider serviceProvider)
     {
-        _logger = logger;
         _serviceProvider = serviceProvider;
     }
 

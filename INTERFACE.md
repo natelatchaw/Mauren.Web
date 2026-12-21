@@ -314,7 +314,7 @@ Every HTTP request routed to a plugin endpoint (Minimal API or Blazor SSR page) 
 
 ### 7.3 Route Namespacing, Authorization & Antiforgery
 
-- **Route Prefixes (Avoid Collisions):** Host routes live under `/discord/*` (e.g., `/discord/configuration/*`, `/discord/connection/*`, `/discord/plugins/*`) and `/`. Prefix all plugin API routes with **`/api/plugins/<plugin-slug>/...`** (and Razor pages with **`/plugins/<plugin-slug>/...`**).
+- **Route Prefixes (Avoid Collisions):** Host admin routes live under `/admin/*` (e.g., `/admin/configuration/*`, `/admin/connection/*`, `/admin/plugins/*`) and `/` is user-facing. Prefix all plugin API routes with **`/api/plugins/<plugin-slug>/...`** (and Razor pages with **`/plugins/<plugin-slug>/...`**).
 - **Endpoint Conventions (`v0.3.0`):** `MapPluginEndpoints<TContract>()` returns `PluginEndpointConventionBuilder : IEndpointConventionBuilder`, allowing the host to attach global conventions (`.RequireAuthorization(...)`, `.RequireCors(...)`, `.RequireRateLimiting(...)`, `MapGroup(...)`).
 - **Host Authorization Policies:** Mauren.Web authenticates users via OpenID Connect + Cookies and defines two named policies:
   - **`"Administrator"`** — administrative operations (configuration, destructive actions, plugin management).
@@ -348,7 +348,7 @@ In `Mauren.Extensions.Plugins.Endpoints` `0.3.0`, Razor component support mirror
    - Icons: **Bootstrap Icons `1.13.1`** (`<i class="bi bi-..."></i>`).
    - Head injection: `<HeadOutlet />` is mounted in `<head>`, so plugins can use `<PageTitle>...</PageTitle>` and `<HeadContent>...</HeadContent>`.
    - Layout wrapper: Host `MainLayout` renders the top navigation bar and places page content inside `<div class="d-flex flex-fill">`. Wrap your page content in `<div class="container-fluid p-3">...</div>` (or a Bootstrap flex/vstack layout) so spacing aligns cleanly with host pages.
-4. **Authorization:** Use standard `@attribute [Authorize]`, `@attribute [Authorize(Policy = "Administrator")]`, `@attribute [Authorize(Policy = "User")]`, or `@attribute [AllowAnonymous]`.
+4. **Authorization:** Use standard `@attribute [Authorize]`, `@attribute [Authorize(Policy = "Administrator")]`, `@attribute [Authorize(Policy = "User")]`, or `@attribute [AllowAnonymous]`. The host scans `[Authorize]` / `[AllowAnonymous]` on your `@page` components at load time to filter navbar `Entrypoint` links automatically by user role/policy.
 
 ### 8.3 Render Modes & Assembly-Aware `@inject` DI Scoping (`v0.3.0`)
 
@@ -362,7 +362,7 @@ In `Mauren.Extensions.Plugins.Endpoints` `0.3.0`, Razor component support mirror
 
 ### 8.4 Exposing Plugin Pages in the Host UI
 
-To have **Mauren.Web** display clickable navigation links to your plugin's `@page` Razor components in the **Pages** dropdown on the **Installed Plugins** tile (`/discord/plugins/installed`), declare them in your plugin manifest. See [`MANIFEST.md`](MANIFEST.md) for the manifest schema, `Pages` entry format, and route validation rules.
+To have **Mauren.Web** display clickable navigation links to your plugin's `@page` Razor components in the top navbar (`Entrypoint`) and in the **Pages** dropdown on the **Installed Plugins** tile (`/admin/plugins/installed`), declare them in your plugin manifest. See [`MANIFEST.md`](MANIFEST.md) for the manifest schema, `Pages` entry format, and route validation rules.
 
 ---
 
@@ -550,7 +550,7 @@ Plugin.Greeter.zip
 
 ### 10.5 Archive Security & Manual Installation
 
-- **Max Upload Size:** `100 MB` (`104,857,600` bytes) on `POST /discord/plugins/upload`.
+- **Max Upload Size:** `100 MB` (`104,857,600` bytes) on `POST /admin/plugins/upload`.
 - **Zip-Slip Protection:** Any entry resolving outside the target extraction folder is rejected and the temporary folder is deleted.
 - **Manual Installation:** Alternatively, copy the extracted flat-root files directly into `<PluginPath>/<UniqueFolderName>/` on disk.
 

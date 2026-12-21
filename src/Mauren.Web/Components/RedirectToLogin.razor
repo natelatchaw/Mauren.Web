@@ -1,0 +1,14 @@
+@using System
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components
+@attribute [AllowAnonymous]
+@inject NavigationManager NavigationManager
+
+@code {
+    protected override void OnInitialized()
+    {
+        String relativeReturnUrl = "/" + NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        String loginUrl = $"/auth/login?returnUrl={Uri.EscapeDataString(relativeReturnUrl)}";
+        NavigationManager.NavigateTo(loginUrl, forceLoad: true);
+    }
+}
