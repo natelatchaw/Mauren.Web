@@ -9,13 +9,13 @@ if [ "$(id -u)" = "0" ]; then
     
     echo "Initialize: Running as root. Setting up Unraid volumes for UID: $USER_ID..."
     
-    # Ensure the Content directory exists
-    mkdir -p /app/Content
+    # Ensure the /config and /media directories exist
+    mkdir -p /config /media
 
-    # Seed the Unraid volume with an empty JSON object if it doesn't exist
-    if [ ! -f /app/Content/appsettings.json ]; then
-        echo "Initialize: Seeding Unraid volume with an empty JSON object..."
-        echo "{}" > /app/Content/appsettings.json
+    # Seed the /config volume with an empty JSON object if appsettings.json doesn't exist
+    if [ ! -f /config/appsettings.json ]; then
+        echo "Initialize: Seeding /config volume with an empty JSON object..."
+        echo "{}" > /config/appsettings.json
     fi
 
     ### -------------------------------------
@@ -143,8 +143,8 @@ if [ "$(id -u)" = "0" ]; then
     chown -R $USER_ID "$YTDLP_DIR"
     ### -------------------------------------
     
-    # Apply permissions ONLY to the Unraid mounted folder. Leave the root files alone.
-    chown -R $USER_ID /app/Content
+    # Apply permissions ONLY to the Unraid mounted folders. Leave the root files alone.
+    chown -R $USER_ID /config /media
 
     # Redirect XDG cache to /opt/.cache
     mkdir -p /opt/.cache

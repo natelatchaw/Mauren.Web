@@ -17,7 +17,7 @@ Discord bot host and plugin-extensible Blazor web application (`net11.0`).
 
 ## Container & Reverse Proxy Configuration
 
-Mount a persistent volume at `/app/Content` for bot configuration, plugins, and DataProtection keys (`Content/DataProtection-Keys`).
+Mount persistent volumes at `/config` (bot configuration, `appsettings.json`, `data.json`, plugins, and DataProtection keys under `/config/DataProtection-Keys`) and `/media` (bulk persistent media storage).
 
 ### Forwarded Headers (`ASPNETCORE_FORWARDEDHEADERS_ENABLED`)
 
@@ -26,13 +26,13 @@ When running behind a TLS-terminating reverse proxy (e.g., Nginx Proxy Manager, 
 - `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`
   - Configures `ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost`, clears default loopback-only proxy restrictions (`KnownIPNetworks` / `KnownProxies`), and skips `UseHttpsRedirection()`.
 - When unset or `false` (default), forwarded headers are disabled so direct LAN/HTTP deployments cannot have `X-Forwarded-*` headers spoofed.
-- You can also configure `ForwardedHeaders` directly in `Content/appsettings.json` under the `"ForwardedHeaders"` section (the environment variable overrides JSON via `PostConfigure`).
+- You can also configure `ForwardedHeaders` directly in `/config/appsettings.json` under the `"ForwardedHeaders"` section (the environment variable overrides JSON via `PostConfigure`).
 
 ---
 
 ## OpenID Connect (OIDC) Authentication & RBAC
 
-Authentication and role-based policies (`Administrator`, `User`) can be configured in `Content/appsettings.json` under `OpenIdConnect` or overridden with `OIDC_*` environment variables:
+Authentication and role-based policies (`Administrator`, `User`) can be configured in `/config/appsettings.json` under `OpenIdConnect` or overridden with `OIDC_*` environment variables:
 
 | Environment Variable | Description | Default / Notes |
 | :--- | :--- | :--- |

@@ -43,8 +43,10 @@ services:
       OIDC_ADMIN_ROLES: ${OIDC_ADMIN_ROLES:-}
       OIDC_USER_ROLES: ${OIDC_USER_ROLES:-}
     volumes:
-      # Persistent app content (Content/appsettings.json, plugins, etc.)
-      - mauren-content:/app/Content
+      # Persistent app configuration & state (appsettings.json, data.json, plugins, etc.)
+      - mauren-config:/config
+      # Persistent bulk media files
+      - mauren-media:/media
 
       # Cached runtime binaries downloaded by entrypoint.sh
       - mauren-dave:/opt/dave
@@ -54,7 +56,8 @@ services:
       - mauren-cache:/opt/.cache
 
 volumes:
-  mauren-content:
+  mauren-config:
+  mauren-media:
   mauren-dave:
   mauren-ffmpeg:
   mauren-deno:

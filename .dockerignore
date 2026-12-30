@@ -1,5 +1,6 @@
 # Project-specific
-src/Mauren.Web/Content/
+src/Mauren.Web/config/
+src/Mauren.Web/media/
 
 **/.classpath
 **/.dockerignore
@@ -31,4 +32,5 @@ README.md
 !.git/config
 !.git/packed-refs
 !.git/refs/heads/**
-src/Mauren.Web/Content/
+src/Mauren.Web/config/
+src/Mauren.Web/media/
