@@ -37,7 +37,7 @@ public static class DiscordCoreServiceCollectionExtensions
     public static IServiceCollection AddDiscordInfrastructureServices(this IServiceCollection services, IConfigurationManager configuration)
     {
         // Add the options provider service and add bot options
-        services.AddOptionsProvider<BotOptions>(configuration, "Content/data.json");
+        services.AddOptionsProvider<BotOptions>(configuration, "data.json");
         // Add the manifest parser
         services.AddSingleton<IManifestParser, JsonManifestParser>();
         // Add the bot worker

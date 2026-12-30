@@ -1,4 +1,5 @@
 ﻿using Mauren.Discord.Application;
+using Mauren.Discord.Core;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -11,10 +12,15 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
+using Microsoft.Extensions.FileProviders;
 
 namespace Mauren.Web;
 
@@ -24,6 +30,47 @@ namespace Mauren.Web;
 /// </summary>
 public static class DependencyInjection
 {
+    /// <summary>
+    /// Registers ASP.NET Core Data Protection and configures XML key persistence inside the
+    /// <see cref="FileProviderKeys.Config"/> directory.
+    /// </summary>
+    /// <param name="services">The <see cref="IServiceCollection"/> to register Data Protection services in.</param>
+    /// <param name="configuration">The application's <see cref="IConfiguration"/>.</param>
+    /// <returns>The provided <see cref="IServiceCollection"/> instance for chaining.</returns>
+    public static IServiceCollection AddDataProtectionWithKeyManagement(this IServiceCollection services, IConfiguration configuration)
+    {
+        // Add Data Protection services
+        services.AddDataProtection()
+            .SetApplicationName("Mauren.Web");
+
+        // Configure Key Management options
+        services.AddOptions<KeyManagementOptions>()
+            .Configure<IServiceProvider>((keyManagementOptions, serviceProvider) =>
+            {
+                // Get the keyed IFileProvider service for the config directory
+                IFileProvider fileProvider = serviceProvider
+                    .GetRequiredKeyedService<IFileProvider>(FileProviderKeys.Config);
+                    
+                // Get the root directory of the file provider
+                String? rootDirectoryPath = fileProvider switch
+                {
+                    PhysicalFileProvider physicalFileProvider => physicalFileProvider.Root,
+                    _ => fileProvider.GetFileInfo(String.Empty).PhysicalPath,
+                };
+
+                if (!String.IsNullOrWhiteSpace(rootDirectoryPath))
+                {
+                    ILoggerFactory loggerFactory = serviceProvider
+                        .GetRequiredService<ILoggerFactory>();
+                    String keysPath = Path.Combine(rootDirectoryPath, "DataProtection-Keys");
+                    DirectoryInfo keysDirectory = Directory.CreateDirectory(keysPath);
+                    keyManagementOptions.XmlRepository = new FileSystemXmlRepository(keysDirectory, loggerFactory);
+                }
+            });
+
+        return services;
+    }
+
     /// <summary>
     /// Registers Cookie and OpenID Connect authentication services and binds OIDC options and
     /// claim mappings from <paramref name="configuration"/>.
@@ -100,7 +147,7 @@ public static class DependencyInjection
         services.AddOptions<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme)
             .Configure<IOptionsMonitor<OpenIdConnectClaimMappings>>((OpenIdConnectOptions options, IOptionsMonitor<OpenIdConnectClaimMappings> monitor) =>
             {
-                var claimMapping = monitor.CurrentValue;
+                OpenIdConnectClaimMappings claimMapping = monitor.CurrentValue;
 
                 options.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
                 options.SaveTokens = true;

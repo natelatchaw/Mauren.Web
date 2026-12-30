@@ -90,7 +90,7 @@ When a plugin resolves a managed assembly (`AssemblyName`) or native library:
 > **CRITICAL PLUGIN DESIGN RULE:** Because the host may load plugins via **In-Memory** or **Shadow Copy** loading, plugins **MUST NEVER** use `Assembly.GetExecutingAssembly().Location`, `typeof(MyType).Assembly.Location`, or `AppContext.BaseDirectory` to locate persistent data, databases, configuration files, or static assets:
 > - Under **In-Memory** loading, `Assembly.Location` is `""`.
 > - Under **Shadow Copy** loading, `Assembly.Location` points to a temporary shadow folder that is deleted after unload.
-> - Always use injected **`IFileProvider`** (host's persistent `Content/` directory) for persistent files, **`IConfiguration`** for settings, **embedded assembly resources** (`GetManifestResourceStream`) for internal read-only templates/data, and **`wwwroot/` (`/_content/{AssemblyName}/...`)** for browser static assets.
+> - Always use the injected keyed **`IFileProvider`** (`[FromKeyedServices("config")]` for lightweight state/databases, `[FromKeyedServices("media")]` for bulk media) for persistent files, **`IConfiguration`** for settings, **embedded assembly resources** (`GetManifestResourceStream`) for internal read-only templates/data, and **`wwwroot/` (`/_content/{AssemblyName}/...`)** for browser static assets.
 
 ---
 
@@ -179,9 +179,10 @@ The following host services are available for constructor injection in Discord i
 | `Discord.Interactions.InteractionService` | Singleton | Host's Discord.Net `InteractionService`. |
 | `Discord.Commands.CommandService` | Singleton | Host's Discord.Net `CommandService`. |
 | `Microsoft.Extensions.Logging.ILogger<T>` / `ILoggerFactory` | Singleton | Integrated with the host's logging pipeline and `appsettings.json` log filters. |
-| `Microsoft.Extensions.Configuration.IConfiguration` | Singleton | Full host configuration (`appsettings.json`, persistent `Content/appsettings.json`, environment variables). |
+| `Microsoft.Extensions.Configuration.IConfiguration` | Singleton | Full host configuration (`appsettings.json`, persistent `config/appsettings.json`, environment variables). |
 | `Microsoft.Extensions.Options.IOptions<T>` / `IOptionsSnapshot<T>` / `IOptionsMonitor<T>` | Standard | Full Microsoft Options infrastructure backed by host `IConfiguration`. |
-| `Microsoft.Extensions.FileProviders.IFileProvider` | Singleton | `PhysicalFileProvider` rooted at the host's persistent `Content/` directory (`/app/Content` in Docker). |
+| `Microsoft.Extensions.FileProviders.IFileProvider` *(Key: `"config"`)* | Keyed Singleton | `PhysicalFileProvider` rooted at the host's persistent config/app-state directory (`/config` in Docker, `<ContentRoot>/config` locally). |
+| `Microsoft.Extensions.FileProviders.IFileProvider` *(Key: `"media"`)* | Keyed Singleton | `PhysicalFileProvider` rooted at the host's persistent bulk media directory (`/media` in Docker, `<ContentRoot>/media` locally). |
 | `Microsoft.Extensions.Hosting.IHostEnvironment` | Singleton | Host environment info (`ContentRootPath`, `EnvironmentName`, `ApplicationName`). |
 | `Microsoft.Extensions.Hosting.IHostApplicationLifetime` | Singleton | Host application lifecycle notifications *(prefer the `stoppingToken` passed to `IHostedService.StartAsync` / `BackgroundService.ExecuteAsync` rather than registering directly on `ApplicationStopping`; see Section 5.2)*. |
 | ASP.NET Core / Blazor Request & Circuit Services | Scoped (Web only) | Inside Minimal API endpoints and Razor components, host-scoped services such as `HttpContext`, `NavigationManager`, `AuthenticationStateProvider`, `IAuthorizationService`, `IAntiforgery`, and `IHttpContextAccessor` resolve directly from the host's request/circuit scope via `CompositeServiceProvider`. |
@@ -558,24 +559,30 @@ Plugin.Greeter.zip
 
 ## 11. Runtime Environment, Configuration & Persistent Storage
 
-### 11.1 Persistent Data Storage (`Content/` Directory)
+### 11.1 Persistent Data Storage (`"config"` & `"media"` Keyed `IFileProvider`s)
 
 - **NEVER store persistent databases or user data inside the plugin's own directory:** removing or replacing a plugin recursively deletes `<PluginPath>/<subpath>/`, and under Shadow Copy / In-Memory loading the assembly path is ephemeral or empty.
-- Inject **`Microsoft.Extensions.FileProviders.IFileProvider`** (a `PhysicalFileProvider` rooted at the host's persistent `Content/` directory, `/app/Content` in Docker) and read `PhysicalFileProvider.Root`, falling back to `IHostEnvironment.ContentRootPath`:
+- Inject the appropriate keyed **`Microsoft.Extensions.FileProviders.IFileProvider`** (`"config"` for lightweight app state/SQLite DBs at `/config`, `"media"` for bulk persistent media at `/media`) and read `PhysicalFileProvider.Root`, falling back to `IHostEnvironment.ContentRootPath`:
   ```csharp
-  String contentRoot = fileProvider is PhysicalFileProvider physicalFileProvider
-      ? physicalFileProvider.Root
-      : Path.Combine(hostEnvironment.ContentRootPath, "Content");
-  String pluginDataDir = Path.Combine(contentRoot, "Plugin.Greeter");
-  Directory.CreateDirectory(pluginDataDir);
-  String dbPath = Path.Combine(pluginDataDir, "greeter.db");
+  public MyService(
+      [FromKeyedServices("config")] IFileProvider configFileProvider,
+      IHostEnvironment hostEnvironment)
+  {
+      String configRoot = configFileProvider is PhysicalFileProvider physicalFileProvider
+          ? physicalFileProvider.Root
+          : Path.Combine(hostEnvironment.ContentRootPath, "config");
+      String pluginDataDir = Path.Combine(configRoot, "Plugin.Greeter");
+      Directory.CreateDirectory(pluginDataDir);
+      String dbPath = Path.Combine(pluginDataDir, "greeter.db");
+  }
   ```
+  *(In Blazor Razor components, use `@inject` with `[Inject(Key = "config")]` or `[Inject(Key = "media")]`.)*
   > **Note:** Do **not** call `fileProvider.GetFileInfo(String.Empty).PhysicalPath`—`PhysicalFileProvider.GetFileInfo(String.Empty)` returns `NotFoundFileInfo` whose `PhysicalPath` is `null`.
 
 ### 11.2 Configuration
 
 - Read configuration via `IConfiguration` (injected into `Startup(IConfiguration)` or any service) or bind strongly typed options with `services.Configure<MyOptions>(configuration.GetSection("PluginExample"))` and inject `IOptions<MyOptions>` / `IOptionsMonitor<MyOptions>`.
-- Administrators supply settings via `appsettings.json`, persistent `Content/appsettings.json` (`reloadOnChange: true`), or container environment variables (`PluginExample__ApiKey=...`).
+- Administrators supply settings via `appsettings.json`, persistent `/config/appsettings.json` (`reloadOnChange: true`), or container environment variables (`PluginExample__ApiKey=...`).
 - Always provide safe defaults when configuration keys are absent so the plugin never crashes on load.
 
 ### 11.3 Host Container Environment (Linux Docker Production)
@@ -972,4 +979,4 @@ Before emitting or deploying a plugin `.zip`, verify every applicable item:
 - [ ] **Static assets (if present):** Placed in `wwwroot/`, copied into `wwwroot/` at the archive root, and referenced via `/_content/{AssemblyName}/...`.
 - [ ] **Manifest & icon valid (if present):** Follows the schema, version format, route validation, and lowercase naming rules in [`MANIFEST.md`](MANIFEST.md).
 - [ ] **Flat ZIP root & size:** `<PluginName>.dll`, `<PluginName>.deps.json`, `plugin.json`, `icon.png`, and `wwwroot/` sit directly at archive root (no wrapper folder), published framework-dependent and RID-agnostic, total archive size under **100 MB**.
-- [ ] **Persistent storage:** All persistent files/databases are stored under the host's `Content/` directory via injected `IFileProvider`, never inside the plugin's extracted directory.
+- [ ] **Persistent storage:** All persistent files/databases are stored under the host's `"config"` (`/config`) or `"media"` (`/media`) directory via keyed `IFileProvider` (`[FromKeyedServices("config")]` / `[FromKeyedServices("media")]`), never inside the plugin's extracted directory.

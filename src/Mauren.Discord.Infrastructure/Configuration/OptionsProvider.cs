@@ -8,6 +8,8 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Mauren.Discord.Core;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Mauren.Discord.Infrastructure.Configuration;
 
@@ -37,12 +39,11 @@ internal class OptionsProvider<TOptions> : IOptionsProvider<TOptions>
     /// The <see cref="ILogger{TCategoryName}"/> used to record operation logs.
     /// </summary>
     private readonly ILogger<OptionsProvider<TOptions>> _logger;
-
+    
     /// <summary>
-    /// The <see cref="IHostEnvironment"/> providing file provider and root path
-    /// context.
+    /// The keyed <see cref="FileProviderKeys.Config"/> <see cref="IFileProvider"/> used to read and persist options.
     /// </summary>
-    private readonly IHostEnvironment _hostEnvironment;
+    private readonly IFileProvider _fileProvider;
 
     /// <summary>
     /// The <see cref="IOptionsMonitor{TOptions}"/> used to observe current
@@ -71,9 +72,8 @@ internal class OptionsProvider<TOptions> : IOptionsProvider<TOptions>
     /// The <see cref="ILogger{TCategoryName}"/> used to record operation logs.
     /// </param>
     /// 
-    /// <param name="hostEnvironment">
-    /// The <see cref="IHostEnvironment"/> providing file provider and root path
-    /// context.
+    /// <param name="fileProvider">
+    /// The keyed <see cref="FileProviderKeys.Config"/> <see cref="IFileProvider"/> used to locate and persist the options file.
     /// </param>
     /// 
     /// <param name="optionsMonitor">
@@ -84,11 +84,12 @@ internal class OptionsProvider<TOptions> : IOptionsProvider<TOptions>
     /// <param name="path">
     /// The file path to the JSON storage file.
     /// </param>
-    public OptionsProvider(ILogger<OptionsProvider<TOptions>> logger, IHostEnvironment hostEnvironment,
+    public OptionsProvider(ILogger<OptionsProvider<TOptions>> logger,
+        [FromKeyedServices(FileProviderKeys.Config)] IFileProvider fileProvider,
         IOptionsMonitor<TOptions> optionsMonitor, String path)
     {
         _logger = logger;
-        _hostEnvironment = hostEnvironment;
+        _fileProvider = fileProvider;
         _optionsMonitor = optionsMonitor;
         _semaphore = new SemaphoreSlim(1, 1);
 
@@ -166,8 +167,8 @@ internal class OptionsProvider<TOptions> : IOptionsProvider<TOptions>
         // Return the disposable
         return disposable switch
         {
-            IDisposable value => value,
-            _ => throw new InvalidOperationException("Could not get disposable"),
+            not null => disposable,
+            null => throw new InvalidOperationException("Could not get disposable"),
         };
     }
 
@@ -190,14 +191,11 @@ internal class OptionsProvider<TOptions> : IOptionsProvider<TOptions>
     /// <exception cref="InvalidOperationException"></exception>
     async Task SaveChangesInternalAsync(TOptions value, CancellationToken cancellationToken)
     {
-        // Get the content root file provider
-        IFileProvider storageProvider = _hostEnvironment.ContentRootFileProvider;
-
         // Get the configuration file at the path
-        IFileInfo fileInfo = storageProvider.GetFileInfo(Path);
+        IFileInfo fileInfo = _fileProvider.GetFileInfo(Path);
 
         // If the configuration file does not exist
-        if (fileInfo.Exists is false)
+        if (!fileInfo.Exists)
         {
 
         }
@@ -206,16 +204,17 @@ internal class OptionsProvider<TOptions> : IOptionsProvider<TOptions>
         String physicalPath = fileInfo.PhysicalPath switch
         {
             // If the physical path is not null
-            String path => path,
+            { } path => path,
             // If the physical path is null, throw InvalidOperationException
-            null => throw new InvalidOperationException("The configuration file does not have a physical path on disk. It may be embedded, virtual, or missing."),
+            null => throw new InvalidOperationException(
+                "The configuration file does not have a physical path on disk. It may be embedded, virtual, or missing."),
         };
 
         // Get a path to a temporary file
         String temporaryPath = String.Join('.', physicalPath, "tmp");
 
         // Open a file stream for the configuration file
-        using (FileStream stream = new(temporaryPath, FileMode.Create, FileAccess.Write))
+        await using (FileStream stream = new(temporaryPath, FileMode.Create, FileAccess.Write))
         {
             // Serialize the current value
             await JsonSerializer.SerializeAsync<TOptions>(stream, value, _serializerOptions, cancellationToken).ConfigureAwait(false);

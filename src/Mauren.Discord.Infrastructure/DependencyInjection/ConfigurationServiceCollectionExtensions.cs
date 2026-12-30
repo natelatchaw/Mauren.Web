@@ -8,6 +8,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System;
 using System.Linq;
+using Mauren.Discord.Core;
+using Microsoft.Extensions.FileProviders;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -41,28 +43,38 @@ internal static class ConfigurationServiceCollectionExtensions
     /// <returns>
     /// The provided <paramref name="services"/> instance for chaining.
     /// </returns>
-    internal static IServiceCollection AddOptionsProvider<TOptions>(this IServiceCollection services, IConfigurationManager configuration, String fileName)
+    internal static IServiceCollection AddOptionsProvider<TOptions>(this IServiceCollection services,
+        IConfigurationManager configuration, String fileName)
         where TOptions : class
     {
+        // Resolve the Config keyed file provider if registered as an instance
+        IFileProvider? configFileProvider = services
+            .Where(descriptor => descriptor is { IsKeyedService: true, ServiceKey: FileProviderKeys.Config })
+            .FirstOrDefault(descriptor => descriptor.ServiceType == typeof(IFileProvider))
+            ?.KeyedImplementationInstance as IFileProvider;
+
         // Add the JSON configuration provider at the provided fileName
-        configuration.TryAddJsonFile(fileName, optional: true, reloadOnChange: true);
+        configuration.TryAddJsonFile(configFileProvider, fileName, optional: true, reloadOnChange: true);
         // Register the configuration instance to bind T to
         services.AddOptions<TOptions>().TryBind(configuration).ValidateOnStart();
         // Add the options provider service as a singleton
         services.TryAddSingleton<IOptionsProvider<TOptions>>(provider =>
         {
-            ILogger<OptionsProvider<TOptions>> logger = provider.GetRequiredService<ILogger<OptionsProvider<TOptions>>>();
-            IHostEnvironment environment = provider.GetRequiredService<IHostEnvironment>();
-            IOptionsMonitor<TOptions> optionsMonitor = provider.GetRequiredService<IOptionsMonitor<TOptions>>();
-            return new OptionsProvider<TOptions>(logger, environment, optionsMonitor, fileName);
+            ILogger<OptionsProvider<TOptions>> logger = provider
+                .GetRequiredService<ILogger<OptionsProvider<TOptions>>>();
+            IFileProvider fileProvider = provider
+                .GetRequiredKeyedService<IFileProvider>(FileProviderKeys.Config);
+            IOptionsMonitor<TOptions> optionsMonitor = provider
+                .GetRequiredService<IOptionsMonitor<TOptions>>();
+            return new OptionsProvider<TOptions>(logger, fileProvider, optionsMonitor, fileName);
         });
         // Return the service collection for chaining
         return services;
     }
 
     /// <summary>
-    /// Trys to add the JSON configuration provider at 
-    /// <paramref name="path"/> to <paramref name="builder"/> if it doesn't 
+    /// Tries to add the JSON configuration provider at
+    /// <paramref name="path"/> to <paramref name="builder"/> if it doesn't
     /// already exist.
     /// </summary>
     /// 
@@ -70,8 +82,12 @@ internal static class ConfigurationServiceCollectionExtensions
     /// The <see cref="IConfigurationBuilder"/> to add to.
     /// </param>
     /// 
+    /// <param name="fileProvider">
+    /// The optional <see cref="IFileProvider"/> used to locate <paramref name="path"/>.
+    /// </param>
+    /// 
     /// <param name="path">
-    /// Path relative to the base path stored in 
+    /// Path relative to <paramref name="fileProvider"/> or the base path stored in
     /// <see cref="IConfigurationBuilder.Properties"/> of <paramref name="builder"/>.
     /// </param>
     /// 
@@ -86,14 +102,14 @@ internal static class ConfigurationServiceCollectionExtensions
     /// <returns>
     /// The <see cref="IConfigurationBuilder"/>.
     /// </returns>
-    internal static IConfigurationBuilder TryAddJsonFile(this IConfigurationBuilder builder, String path, Boolean optional, Boolean reloadOnChange)
+    internal static IConfigurationBuilder TryAddJsonFile(this IConfigurationBuilder builder, IFileProvider? fileProvider, String path, Boolean optional, Boolean reloadOnChange)
     {
         // Determine whether the provided path already exists
         Boolean exists = builder.Sources
             .OfType<JsonConfigurationSource>()
             .Any(source => String.Equals(source.Path, path, StringComparison.OrdinalIgnoreCase));
         // If the source does not already exist, add it
-        if (exists is false) builder.AddJsonFile(path, optional, reloadOnChange);
+        if (exists is false) builder.AddJsonFile(fileProvider, path, optional, reloadOnChange);
         // Return the options builder for chaining
         return builder;
     }
