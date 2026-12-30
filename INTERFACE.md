@@ -559,24 +559,37 @@ Plugin.Greeter.zip
 
 ## 11. Runtime Environment, Configuration & Persistent Storage
 
-### 11.1 Persistent Data Storage (`"config"` & `"media"` Keyed `IFileProvider`s)
+### 11.1 Persistent Data Storage (`"config"` vs. `"media"` Keyed `IFileProvider`s)
 
-- **NEVER store persistent databases or user data inside the plugin's own directory:** removing or replacing a plugin recursively deletes `<PluginPath>/<subpath>/`, and under Shadow Copy / In-Memory loading the assembly path is ephemeral or empty.
-- Inject the appropriate keyed **`Microsoft.Extensions.FileProviders.IFileProvider`** (`"config"` for lightweight app state/SQLite DBs at `/config`, `"media"` for bulk persistent media at `/media`) and read `PhysicalFileProvider.Root`, falling back to `IHostEnvironment.ContentRootPath`:
+The host exposes **two explicit keyed `IFileProvider` singletons** (with **no** default unkeyed `IFileProvider`) so plugins separate lightweight application state from bulk media storage:
+
+| DI Key | Container Path | Local Dev Path | Intended Purpose | Backing Storage Guidance |
+| :--- | :--- | :--- | :--- | :--- |
+| **`"config"`** | `/config` | `<ContentRoot>/config` | Lightweight persistent app state: plugin SQLite databases, JSON state files, small config artifacts | Fast cache / appdata (SSD) — **do not** write large media files here |
+| **`"media"`** | `/media` | `<ContentRoot>/media` | Bulk persistent media files: downloaded/transcoded audio, user-uploaded tracks, media libraries | Bulk array / capacity disks |
+
+- **NEVER store persistent databases, config, or media inside the plugin's own directory:** removing or replacing a plugin recursively deletes `<PluginPath>/<subpath>/`, and under Shadow Copy / In-Memory loading the assembly path is ephemeral or empty.
+- Inject the appropriate keyed **`Microsoft.Extensions.FileProviders.IFileProvider`** (`[FromKeyedServices("config")]` or `[FromKeyedServices("media")]`) and read `PhysicalFileProvider.Root`, falling back to `IHostEnvironment.ContentRootPath`:
   ```csharp
   public MyService(
       [FromKeyedServices("config")] IFileProvider configFileProvider,
+      [FromKeyedServices("media")] IFileProvider mediaFileProvider,
       IHostEnvironment hostEnvironment)
   {
-      String configRoot = configFileProvider is PhysicalFileProvider physicalFileProvider
-          ? physicalFileProvider.Root
+      String configRoot = configFileProvider is PhysicalFileProvider physicalConfig
+          ? physicalConfig.Root
           : Path.Combine(hostEnvironment.ContentRootPath, "config");
+
+      String mediaRoot = mediaFileProvider is PhysicalFileProvider physicalMedia
+          ? physicalMedia.Root
+          : Path.Combine(hostEnvironment.ContentRootPath, "media");
+
       String pluginDataDir = Path.Combine(configRoot, "Plugin.Greeter");
       Directory.CreateDirectory(pluginDataDir);
       String dbPath = Path.Combine(pluginDataDir, "greeter.db");
   }
   ```
-  *(In Blazor Razor components, use `@inject` with `[Inject(Key = "config")]` or `[Inject(Key = "media")]`.)*
+  *(In Blazor Razor components, use `[Inject(Key = "config")]` or `[Inject(Key = "media")]` on a component property.)*
   > **Note:** Do **not** call `fileProvider.GetFileInfo(String.Empty).PhysicalPath`—`PhysicalFileProvider.GetFileInfo(String.Empty)` returns `NotFoundFileInfo` whose `PhysicalPath` is `null`.
 
 ### 11.2 Configuration

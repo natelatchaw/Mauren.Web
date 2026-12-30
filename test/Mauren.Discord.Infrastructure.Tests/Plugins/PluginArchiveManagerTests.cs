@@ -6,6 +6,7 @@ using Mauren.Discord.Application.Abstractions;
 using Mauren.Discord.Application.Abstractions.Plugins;
 using Mauren.Discord.Application.Features.Configuration;
 using Mauren.Discord.Infrastructure.Plugins;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -68,6 +69,30 @@ public sealed class PluginArchiveManagerTests : IDisposable
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => manager.DeleteArchiveAsync("../outside"));
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="IPluginArchiveManager.DeleteArchiveAsync"/> resolves a relative
+    /// <see cref="BotOptions.PluginPath"/> against the injected <c>Config</c> <see cref="IFileProvider"/>.
+    /// </summary>
+    [Fact]
+    public async Task DeleteArchiveAsync_ResolvesRelativePluginPathAgainstConfigProvider()
+    {
+        String configDir = Path.Combine(_tempRoot, "config");
+        String pluginDir = Path.Combine(configDir, "Plugins", "relative-plugin");
+        Directory.CreateDirectory(pluginDir);
+        await File.WriteAllTextAsync(Path.Combine(pluginDir, "plugin.json"), "{}");
+
+        using PhysicalFileProvider configProvider = new(configDir);
+        StubOptionsProvider optionsProvider = new(new BotOptions { PluginPath = "Plugins" });
+        IPluginArchiveManager manager = new PluginArchiveManager(
+            NullLogger<PluginArchiveManager>.Instance,
+            optionsProvider,
+            configProvider);
+
+        await manager.DeleteArchiveAsync("relative-plugin");
+
+        Assert.False(Directory.Exists(pluginDir));
     }
 
     /// <summary>
