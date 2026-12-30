@@ -18,6 +18,7 @@ The **Mauren.Web** plugin manifest provides an ASP.NET Core / Blazor host applic
 
 - **No Engine Contract Changes:** The manifest system **MUST NOT** add new contracts or types to `Mauren.Extensions.Plugins` or `Mauren.Extensions.Plugins.Abstractions`.
 - **No Shared Contracts Assembly:** Plugin authors **MUST NOT** be required to reference a shared C# contracts assembly or a host NuGet package. **Mauren.Web** is an open-source host deployed as a Docker container application rather than a NuGet library.
+- **Bundled Assets vs. Persistent Runtime Storage:** The manifest (`plugin.json`), cover `icon.png`, and `wwwroot/` static assets are read-only files packaged inside the plugin archive. Any runtime-written data **MUST** use the host's explicit keyed `IFileProvider` services—**`"config"`** (`/config`, fast cache/appdata for lightweight configuration, JSON state, and SQLite databases) vs. **`"media"`** (`/media`, bulk array storage for large/persistent media files). See [`INTERFACE.md`](INTERFACE.md#111-persistent-data-storage-config-vs-media-keyed-ifileproviders) for usage details.
 
 ### 2.2 Host Integration & Unload Safety
 

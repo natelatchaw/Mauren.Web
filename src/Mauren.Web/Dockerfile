@@ -79,11 +79,9 @@ COPY --from=publish /app/publish .
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
-# Setup configurations and directories for Unraid mounts
-RUN mkdir -p Content \
-    && cp appsettings*.json Content/ 2>/dev/null || true \
-    && cp Content/appsettings*.json /app/ 2>/dev/null || true \
-    && chown -R $APP_UID:$APP_UID /app /entrypoint.sh
+# Setup directories and permissions for Unraid mounts
+RUN mkdir -p /config /media \
+    && chown -R $APP_UID:$APP_UID /app /config /media /entrypoint.sh
 
 # Container remains root to allow entrypoint.sh to map Unraid volumes before hand-off
 ENTRYPOINT ["/entrypoint.sh"]

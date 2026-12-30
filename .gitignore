@@ -4,7 +4,8 @@
 ## Get latest from https://github.com/github/gitignore/blob/master/VisualStudio.gitignore
 
 # Project-specific
-src/Mauren.Web/Content/
+src/Mauren.Web/config/
+src/Mauren.Web/media/
 .idea/
 .ai/
 
@@ -367,5 +368,6 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 
-# Runtime content (tokens, cookies, uploaded plugins)
-src/Mauren.Web/Content/
+# Runtime content (tokens, cookies, uploaded plugins, media)
+src/Mauren.Web/config/
+src/Mauren.Web/media/
