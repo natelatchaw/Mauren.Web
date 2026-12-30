@@ -1,9 +1,9 @@
-﻿using Mauren.Discord.Application.Abstractions;
+using System;
+using Mauren.Discord.Application.Abstractions;
 using Mauren.Discord.Application.Features.Configuration;
 using Mauren.Discord.Infrastructure.Configuration;
 using Mauren.Discord.Infrastructure.Hosting;
 using Microsoft.Extensions.DependencyInjection;
-using System;
 
 namespace Mauren.Discord.Infrastructure.DependencyInjection;
 

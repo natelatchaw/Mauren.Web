@@ -1,8 +1,8 @@
 @using Mauren.Discord.Application
-@using Microsoft.AspNetCore.Components
 @using Mauren.Discord.UI.Features.Shared
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
 
 <div class="d-flex flex-column min-vh-100">
 
@@ -27,15 +27,15 @@
             <div class="collapse navbar-collapse" id="mainNav">
 
                 <ul class="navbar-nav me-auto">
-                    
+
                     <AuthorizeView Policy="@Policies.User">
-                        
+
                         <Authorized>
-                            
-                            <PluginNavMenu />
-                            
+
+                            <PluginNavMenu @rendermode="RenderMode.InteractiveServer" />
+
                         </Authorized>
-                        
+
                     </AuthorizeView>
 
                     <AuthorizeView Policy="@Policies.Administrator">
@@ -49,11 +49,11 @@
                     </AuthorizeView>
 
                 </ul>
-                
+
                 <ul class="navbar-nav ms-auto">
-                    
+
                     <AuthorizeView>
-                        
+
                         <Authorized>
                             <li class="nav-item d-flex align-items-center gap-2">
                                 <span class="navbar-text">@context.User.Identity?.Name</span>
@@ -63,7 +63,7 @@
                                 </form>
                             </li>
                         </Authorized>
-                        
+
                         <NotAuthorized>
                             <li class="nav-item d-flex align-items-center gap-2">
                                 <form method="post" action="/auth/login" class="m-0">
@@ -72,9 +72,9 @@
                                 </form>
                             </li>
                         </NotAuthorized>
-                        
+
                     </AuthorizeView>
-                    
+
                 </ul>
 
             </div>

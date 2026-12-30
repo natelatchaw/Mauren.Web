@@ -1,6 +1,6 @@
-﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using System;
 using Mauren.Discord.Application.Abstractions.Messaging;
 
 namespace Mauren.Discord.Application.Features.Configuration;

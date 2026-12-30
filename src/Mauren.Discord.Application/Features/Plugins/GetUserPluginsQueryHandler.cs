@@ -1,11 +1,11 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
-using Mauren.Discord.Application.Abstractions;
+using System.Threading;
+using System;
 using Mauren.Discord.Application.Abstractions.Messaging;
 using Mauren.Discord.Application.Abstractions.Plugins;
+using Mauren.Discord.Application.Abstractions;
 using Mauren.Discord.Core;
 
 namespace Mauren.Discord.Application.Features.Plugins;
@@ -58,7 +58,7 @@ public sealed class GetUserPluginsQueryHandler : IQueryHandler<GetUserPluginsQue
             List<UserPluginNavigationItem> items = [];
 
             foreach (PluginManifest manifest in manifests
-                .Where((PluginManifest m) => String.IsNullOrWhiteSpace(m.Metadata?.Entrypoint) is false)
+                .Where((PluginManifest m) => !String.IsNullOrWhiteSpace(m.Metadata?.Entrypoint))
                 .OrderBy((PluginManifest m) => m.Metadata?.Name ?? m.Id, StringComparer.OrdinalIgnoreCase))
             {
                 String entrypoint = manifest.Metadata!.Entrypoint!;
@@ -79,6 +79,13 @@ public sealed class GetUserPluginsQueryHandler : IQueryHandler<GetUserPluginsQue
         }
     }
 
+    /// <summary>
+    /// Evaluates whether the current user is authorized to access the plugin <paramref name="entrypoint"/>.
+    /// </summary>
+    /// <param name="manifest">The plugin manifest containing discovered page authorization rules.</param>
+    /// <param name="entrypoint">The plugin entrypoint route.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns><see langword="true"/> if the user may access the entrypoint; otherwise, <see langword="false"/>.</returns>
     private async ValueTask<Boolean> CanAccessEntrypointAsync(
         PluginManifest manifest,
         String entrypoint,
@@ -88,19 +95,19 @@ public sealed class GetUserPluginsQueryHandler : IQueryHandler<GetUserPluginsQue
         PluginPageAuthorization? pageAuth = manifest.PageAuthorizations.FirstOrDefault(
             (PluginPageAuthorization p) => String.Equals(p.Route.TrimEnd('/'), normalizedEntrypoint, StringComparison.OrdinalIgnoreCase));
 
-        if (pageAuth is null || pageAuth.RequiresAuthentication is false)
+        if (pageAuth is null || !pageAuth.RequiresAuthentication)
         {
             return true;
         }
 
-        if (_currentUser.IsAuthenticated is false)
+        if (!_currentUser.IsAuthenticated)
         {
             return false;
         }
 
         foreach (String policy in pageAuth.Policies)
         {
-            if (await _requestAuthorizer.AuthorizeAsync(policy, cancellationToken).ConfigureAwait(false) is false)
+            if (!await _requestAuthorizer.AuthorizeAsync(policy, cancellationToken).ConfigureAwait(false))
             {
                 return false;
             }

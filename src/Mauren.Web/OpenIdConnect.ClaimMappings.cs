@@ -1,6 +1,6 @@
-﻿using Microsoft.IdentityModel.JsonWebTokens;
-using System;
 using System.Security.Claims;
+using System;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace Mauren.Web;
 

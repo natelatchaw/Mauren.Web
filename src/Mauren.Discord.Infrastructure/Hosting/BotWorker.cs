@@ -1,15 +1,15 @@
-﻿using Discord;
+using System.IO;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using System.Threading;
+using System;
 using Discord.WebSocket;
+using Discord;
 using Mauren.Discord.Application.Abstractions;
 using Mauren.Discord.Application.Features.Configuration;
 using Mauren.Discord.Infrastructure.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using System;
-using System.IO;
-using System.Threading;
-using System.Threading.Channels;
-using System.Threading.Tasks;
 
 namespace Mauren.Discord.Infrastructure.Hosting;
 
@@ -82,10 +82,12 @@ internal class BotWorker : BackgroundService
         Task? currentTask = null;
 
         // Start the bot worker at startup
-        await _controller.StartAsync(stoppingToken);
+        await _controller
+            .StartAsync(stoppingToken)
+            .ConfigureAwait(false);
 
         // Wait for commands from the controller
-        await foreach (SetBotWorkerStatusCommand command in _controller.ReadAllAsync(stoppingToken))
+        await foreach (SetBotWorkerStatusCommand command in _controller.ReadAllAsync(stoppingToken).ConfigureAwait(false))
         {
             // If a resume command was received
             if (command == SetBotWorkerStatusCommand.Resume && currentTask is null)
@@ -112,7 +114,7 @@ internal class BotWorker : BackgroundService
                 try
                 {
                     // Wait for the current task to complete shutdown
-                    await currentTask;
+                    await currentTask.ConfigureAwait(false);
                 }
                 // Catch operation canceled exception as it is expected
                 catch (OperationCanceledException) { }
@@ -144,7 +146,7 @@ internal class BotWorker : BackgroundService
             using IDisposable subscription = _optionsProvider.Subscribe(_tokenObserver);
 
             // If the current token value is not null/whitespace
-            if (String.IsNullOrWhiteSpace(_optionsProvider.Current?.Token) is false)
+            if (!String.IsNullOrWhiteSpace(_optionsProvider.Current?.Token))
             {
                 // Write the current token value to the channel
                 await _tokenChannel.Writer.WriteAsync(_optionsProvider.Current.Token, stoppingToken).ConfigureAwait(false);
@@ -163,7 +165,7 @@ internal class BotWorker : BackgroundService
                 while (_tokenChannel.Reader.TryRead(out String? readValue))
                 {
                     // If the token value is not null/whitespace
-                    if (String.IsNullOrWhiteSpace(readValue) is false)
+                    if (!String.IsNullOrWhiteSpace(readValue))
                     {
                         // Set the updated token to the read token
                         updatedToken = readValue;
@@ -190,13 +192,15 @@ internal class BotWorker : BackgroundService
                     _logger.Log(LogLevel.Information, "Token value change detected");
 
                 // Restart the client
-                await StartClientAsync(currentToken, stoppingToken);
+                await StartClientAsync(currentToken, stoppingToken)
+                    .ConfigureAwait(false);
             }
         }
         finally
         {
             // Stop the client
-            await StopClientAsync(stoppingToken);
+            await StopClientAsync(stoppingToken)
+                .ConfigureAwait(false);
         }
     }
 
@@ -304,7 +308,7 @@ internal sealed class TokenObserver : IObserver<BotOptions>
 
         _logger.Log(LogLevel.Debug, "Token observer detected a configuration change.");
 
-        if (_channelWriter.TryWrite(value.Token) is false)
+        if (!_channelWriter.TryWrite(value.Token))
         {
             _logger.Log(LogLevel.Information, "Failed to write new token");
         }

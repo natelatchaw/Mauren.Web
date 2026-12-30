@@ -1,6 +1,7 @@
 @using Mauren.Discord.Application.Abstractions.Messaging
 @using Mauren.Discord.Application.Features.Plugins
 @using global::Discord
+@rendermode RenderMode.InteractiveServer
 @attribute [Route(Routes.Plugins.Commands)]
 @inject IDispatcher Dispatcher
 
@@ -10,35 +11,37 @@
 
     <TitleCard Title="Commands" Subtitle="View commands loaded from plugin modules" />
 
-    @if (String.IsNullOrWhiteSpace(_successMessage) is false)
+    @if (!String.IsNullOrWhiteSpace(_successMessage))
     {
-        <Alert Variant="success" IsDismissible="true">@_successMessage</Alert>
+        <Alert Variant="success" IsDismissible="true" OnDismiss="() => _successMessage = null">
+            @_successMessage
+        </Alert>
     }
 
-    @if (String.IsNullOrWhiteSpace(_errorMessage) is false)
+    @if (!String.IsNullOrWhiteSpace(_errorMessage))
     {
-        <Alert Variant="danger" IsDismissible="true">@_errorMessage</Alert>
+        <Alert Variant="danger" IsDismissible="true" OnDismiss="() => _errorMessage = null">
+            @_errorMessage
+        </Alert>
     }
 
     <PageCard Title="Loaded Commands">
 
         <Actions>
 
-            <form class="m-0" method="post" @formname="sync-commands" @onsubmit="SyncCommandsAsync" data-enhance>
-
-                <AntiforgeryToken />
+            <form class="m-0" @onsubmit="SyncCommandsAsync">
 
                 <div class="input-group input-group-sm">
 
-                    <span class="input-group-text">Guild</span>
+                    <label class="input-group-text" for="guild-select">Guild</label>
 
-                    <select name="GuildId" class="form-select form-select-sm w-auto">
+                    <select id="guild-select" name="GuildId" class="form-select form-select-sm w-auto" @bind="GuildId">
 
                         <option value="">Global Sync</option>
 
                         @foreach (GuildMetadataViewModel guild in _guilds)
                         {
-                            <option value="@guild.Id" selected="@(GuildId == guild.Id)">@guild.Name</option>
+                            <option value="@guild.Id">@guild.Name</option>
                         }
 
                     </select>
@@ -94,7 +97,6 @@
     private String? _successMessage;
     private String? _errorMessage;
 
-    [SupplyParameterFromForm(FormName = "sync-commands")]
     private UInt64? GuildId { get; set; }
 
     protected override async Task OnInitializedAsync()
@@ -106,10 +108,11 @@
     {
         _guilds.Clear();
 
+        GetGuildsQuery query = new();
         Result<IEnumerable<IGuild>> result = await Dispatcher
-            .DispatchAsync<GetGuildsQuery, IEnumerable<IGuild>>(new GetGuildsQuery());
+            .DispatchAsync<GetGuildsQuery, IEnumerable<IGuild>>(query);
 
-        if (result.Error is String error)
+        if (result.Error is { } error)
         {
             _errorMessage = error;
             return;
@@ -132,7 +135,7 @@
             SyncPluginsCommand command = new(GuildId);
             Result result = await Dispatcher.DispatchAsync(command);
 
-            if (result.Error is String error)
+            if (result.Error is { } error)
             {
                 _errorMessage = error;
                 return;

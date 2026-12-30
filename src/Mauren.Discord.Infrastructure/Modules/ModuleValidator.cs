@@ -1,11 +1,11 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
-using Discord;
+using System.Threading;
+using System;
 using Discord.Interactions;
 using Discord.WebSocket;
+using Discord;
 using Mauren.Discord.Application.Abstractions.Modules;
 using Mauren.Discord.Core;
 using Microsoft.Extensions.Logging;

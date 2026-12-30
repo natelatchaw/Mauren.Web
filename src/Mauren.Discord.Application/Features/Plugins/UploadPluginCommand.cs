@@ -1,5 +1,5 @@
-﻿using System;
 using System.IO;
+using System;
 using Mauren.Discord.Application.Abstractions.Messaging;
 
 namespace Mauren.Discord.Application.Features.Plugins;

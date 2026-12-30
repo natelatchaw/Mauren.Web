@@ -1,6 +1,8 @@
+@using System.Globalization
 @using Mauren.Discord.Application.Abstractions.Messaging
 @using Mauren.Discord.Application.Abstractions.Validation
 @using Mauren.Discord.Application.Features.Configuration
+@rendermode RenderMode.InteractiveServer
 @attribute [Route(Routes.Configuration.Token)]
 @inject IDispatcher Dispatcher
 
@@ -8,14 +10,23 @@
 
 <div class="vstack gap-2">
 
-    @if (String.IsNullOrWhiteSpace(_successMessage) is false)
-    {
-        <Alert Variant="success" IsDismissible="true">@_successMessage</Alert>
-    }
-
     <TitleCard Title="Token" Subtitle="Change Bot Token" />
 
-    <EditForm EditContext="_editContext" FormName="update-token" OnSubmit="OnSubmitAsync" Enhance>
+    @if (!String.IsNullOrWhiteSpace(_successMessage))
+    {
+        <Alert Variant="success" IsDismissible="true" OnDismiss="() => _successMessage = null">
+            @_successMessage
+        </Alert>
+    }
+
+    @if (!String.IsNullOrWhiteSpace(_errorMessage))
+    {
+        <Alert Variant="danger" IsDismissible="true" OnDismiss="() => _errorMessage = null">
+            @_errorMessage
+        </Alert>
+    }
+
+    <EditForm EditContext="_editContext" OnSubmit="OnSubmitAsync">
 
         <PageCard Title="Token">
 
@@ -27,7 +38,7 @@
 
                         <div class="form-floating">
 
-                            <input id="current-token" class="form-control" type="password" value="@_currentToken" placeholder=" " readonly />
+                            <input id="current-token" class="form-control" type="password" placeholder=" " autocomplete="off" value="@_currentToken" readonly />
 
                             <label for="current-token">Current Token</label>
 
@@ -35,7 +46,7 @@
 
                         <span class="input-group-text d-none d-md-flex" title="Last Updated">
 
-                            @(_lastUpdated?.ToLocalTime().ToString() ?? "Never Updated")
+                            @(_lastUpdated?.ToLocalTime().ToString(CultureInfo.CurrentCulture) ?? "Never Updated")
 
                         </span>
 
@@ -45,7 +56,7 @@
 
                         <div class="form-floating">
 
-                            <InputText id="new-token" class="form-control" type="password" placeholder=" " @bind-Value="Input!.NewToken" />
+                            <InputText id="new-token" class="form-control" type="password" placeholder=" " autocomplete="off" @bind-Value="Input!.NewToken" />
 
                             <label for="new-token">New Token</label>
 
@@ -72,23 +83,44 @@
 </div>
 
 @code {
-    private EditContext _editContext = default!;
-    private ValidationMessageStore _messageStore = default!;
+    private EditContext _editContext = null!;
+    private ValidationMessageStore _messageStore = null!;
 
     private String? _currentToken;
     private DateTimeOffset? _lastUpdated;
     private String? _successMessage;
+    private String? _errorMessage;
 
-    [SupplyParameterFromForm(FormName = "update-token")]
     private InputModel? Input { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
-        Input ??= new();
+        Input ??= new InputModel();
         _editContext = new EditContext(Input);
         _messageStore = new ValidationMessageStore(_editContext);
 
         await LoadTokenAsync();
+    }
+
+    private async Task LoadTokenAsync()
+    {
+        GetTokenQuery query = new();
+        Result<TokenInformation?> result = await Dispatcher
+            .DispatchAsync<GetTokenQuery, TokenInformation?>(query);
+
+        if (result.Error is { } error)
+        {
+            _errorMessage = error;
+            return;
+        }
+
+        result.TryGetValue(out TokenInformation? tokenInformation);
+        _currentToken = tokenInformation?.Value switch
+        {
+            { } value => new String('*', value.Length),
+            _ => null,
+        };
+        _lastUpdated = tokenInformation?.LastUpdated;
     }
 
     private async Task OnSubmitAsync()
@@ -99,11 +131,17 @@
         try
         {
             UpdateTokenCommand command = new(Input!.NewToken ?? String.Empty);
-            await Dispatcher.DispatchAsync(command);
+            Result result = await Dispatcher.DispatchAsync(command);
+
+            if (result.Error is { } error)
+            {
+                _errorMessage = error;
+                return;
+            }
 
             Input.NewToken = null;
-            _successMessage = "Token updated successfully.";
             await LoadTokenAsync();
+            _successMessage = "Token updated successfully.";
         }
         catch (ValidationException exception)
         {
@@ -114,20 +152,6 @@
 
             _editContext.NotifyValidationStateChanged();
         }
-    }
-
-    private async Task LoadTokenAsync()
-    {
-        Result<TokenInformation?> result = await Dispatcher.DispatchAsync<GetTokenQuery, TokenInformation?>(new GetTokenQuery());
-
-        result.TryGetValue(out TokenInformation? tokenInformation);
-
-        _currentToken = tokenInformation?.Value switch
-        {
-            String value => new String('*', value.Length),
-            _ => null,
-        };
-        _lastUpdated = tokenInformation?.LastUpdated;
     }
 
     private sealed class InputModel
