@@ -2,7 +2,7 @@
 
 > **Repository Baseline (as of audit)**
 > - **Branch:** `release/v0.1.0` → `main`
-> - **Version:** `0.1.0-preview.1` *(active release target: `0.1.0`)* | **Runtime / TFM:** `net11.0` (Blazor SSR + Enhanced Navigation, `Discord.Net 3.20.2`, `Mauren.Extensions.Plugins 0.3.1`, Linux Docker / Unraid) | **Tests:** `30` (`test/Mauren.Discord.Infrastructure.Tests/`)
+> - **Version:** `0.1.0-preview.6` *(active release target: `0.1.0`)* | **Runtime / TFM:** `net11.0` (Blazor SSR + Enhanced Navigation, `Discord.Net 3.20.2`, `Mauren.Extensions.Plugins 0.3.1`, Linux Docker / Unraid) | **Tests:** `30` (`test/Mauren.Discord.Infrastructure.Tests/`)
 > - **Projects / Modules:** `Mauren.Discord.Core`, `Mauren.Discord.Application`, `Mauren.Discord.Infrastructure`, `Mauren.Discord.UI`, `Mauren.Web`
 > - **Companion Spec:** Plugin authoring contracts live in [`INTERFACE.md`](INTERFACE.md).
 >
@@ -39,7 +39,7 @@ Work in this order to resolve the production `50035` command sync incident first
    - [x] `FEAT-02` ← `FEAT-01` *(individual deploy/unsync & disabled-aware bulk sync)*
    - [x] `FEAT-03` ← `FEAT-02` *(remote Discord inspection & duplicate remediation workflows)*
    - [ ] `PERF-01` *(root — consolidate `GetGuildsQuery` & eliminate N+1 `GetUsersAsync()`)*
-   - [x] `FEAT-04` ← `FEAT-03`, `PERF-01` *(plugin-grouped UI at `/discord/plugins/commands`)*
+   - [x] `FEAT-04` ← `FEAT-03`, `PERF-01` *(plugin-grouped UI at `/admin/plugins/commands`)*
    - [ ] `ARCH-01` ← `BUG-01` *(external plugin audit & `INTERFACE.md` update)*
 4. [x] **Phase 4 — P1 Admin Area & OIDC RBAC:**
    - [x] `BUG-04` *(root — fail-closed `Policies.Administrator` & OIDC role mapping)*
@@ -192,7 +192,7 @@ flowchart TD
 | `FEAT-01` | **P1** | [x] | `CONC-01`, `BUG-05` | `Core` / `Application` / `Infrastructure` | Persistent local command state (`Content/commands.json`) & runtime blocking |
 | `FEAT-02` | **P1** | [x] | `FEAT-01` | `Application` / `Infrastructure` | Individual command deploy/unsync & disabled-aware bulk sync |
 | `FEAT-03` | **P1** | [x] | `FEAT-02` | `Application` | Remote Discord command inspection & cross-scope duplicate remediation workflows |
-| `FEAT-04` | **P1** | [x] | `FEAT-03`, `PERF-01` | `UI` | Nested plugin-grouped command management UI at `/discord/plugins/commands` |
+| `FEAT-04` | **P1** | [x] | `FEAT-03`, `PERF-01` | `UI` | Nested plugin-grouped command management UI at `/admin/plugins/commands` |
 | `FEAT-05` | **P1** | [x] | `BUG-03`, `BUG-04` | `Web` / `UI` / `Application` | Migrate admin area to `/admin/*`, enforce 3-layer OIDC RBAC & user-scoped plugin nav |
 | `FEAT-06` | **P1** | [ ] | `DEVX-01` | `Web` | Add anonymous `GET /healthz` endpoint for container health monitoring |
 | `FEAT-07` | **P2** | [ ] | `ARCH-01` | `Web` / `INTERFACE.md` | *(Optional)* Narrow `IPluginInteractionExecutor` facade for unrouted plugin interactions |
@@ -528,7 +528,7 @@ flowchart TD
   - `src/Mauren.Discord.Application/Features/Plugins/GetGuildsQuery*.cs` & `GuildMetadataViewModel.cs` (lines 34–46)
 - **Problem / Current Behavior:**
   - `GetGuildsQuery`, `GetGuildsQueryHandler`, and `GuildMetadataViewModel` are copy-pasted in both `Connection` (`Cover`) and `Plugins` (`IconUrl`).
-  - Both `AsViewModel()` methods call `await guild.GetUsersAsync()` sequentially per guild just to count non-bot members—even on `/discord/plugins/commands` where only `Id` and `Name` are needed. Without `GatewayIntents.GuildMembers`, this is both slow (N+1) and inaccurate.
+  - Both `AsViewModel()` methods call `await guild.GetUsersAsync()` sequentially per guild just to count non-bot members—even on `/admin/plugins/commands` where only `Id` and `Name` are needed. Without `GatewayIntents.GuildMembers`, this is both slow (N+1) and inaccurate.
 - **Architectural Design Direction & Learning Topics:**
   - Consolidate into one shared query returning a clean DTO (`GuildSummary` with `Id`, `Name`, `IconUrl`, `MemberCount` from `SocketGuild.MemberCount` / `ApproximateMemberCount`).
 - **Acceptance Criteria:**
@@ -572,7 +572,7 @@ flowchart TD
   - `MoveGlobalToGuild` aborts before deleting Global if guild deploy fails.
   - Orphaned remote commands are surfaced and individually deletable.
 
-### [x] `FEAT-04` (`P1`) — Nested Plugin-Grouped Command Management UI (`/discord/plugins/commands`)
+### [x] `FEAT-04` (`P1`) — Nested Plugin-Grouped Command Management UI (`/admin/plugins/commands`)
 - **Target Package:** `Mauren.Discord.UI` (`Features/Plugins/`)
 - **Goal:**
   - Render commands grouped beneath their parent plugin with nested `[Group]` subcommands, SSR-safe actions, and duplicate remediation banners.

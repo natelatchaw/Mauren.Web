@@ -2,7 +2,7 @@
 
 > **Document Scope:** This specification is completely self-contained and is designed to be read by developers and autonomous AI orchestrators with zero prior knowledge of the host application's source code. Reading only this document (alongside [`MANIFEST.md`](MANIFEST.md) for manifest and navigation metadata) provides every contract, convention, runtime guarantee, packaging rule, and edge case needed to design, compile, package, and deploy a fully functional plugin for **Mauren.Web**.
 >
-> **Specification Baseline:** Targets **Mauren.Web** on **.NET 11 (`net11.0`)** backed by **`Mauren.Extensions.Plugins` `0.3.0`** (`Abstractions`, `Plugins`, `Hosting`, and `Endpoints`, from branch `feat/razor-config-and-clean-unloading` @ `89c9450`).
+> **Specification Baseline:** Targets **Mauren.Web** (`v0.1.0-preview.6`) on **.NET 11 (`net11.0`)** backed by **`Mauren.Extensions.Plugins` `0.3.1`** (`Abstractions`, `Plugins`, `Hosting`, and `AspNetCore`).
 
 ---
 
@@ -33,7 +33,7 @@ A plugin **MUST** provide the required entry contract and **MAY** combine any of
 | Component | Requirement / Value | Notes |
 | :--- | :--- | :--- |
 | **Language** | C# | Use `Sdk="Microsoft.NET.Sdk.Razor"` for plugins with Razor UI or static assets, or `Sdk="Microsoft.NET.Sdk"` for headless Discord/API-only plugins. |
-| **Target Framework** | **`net11.0`** | Matches both **Mauren.Web** (`mcr.microsoft.com/dotnet/aspnet:11.0`) and **`Mauren.Extensions.Plugins` `0.3.0`**. |
+| **Target Framework** | **`net11.0`** | Matches both **Mauren.Web** (`mcr.microsoft.com/dotnet/aspnet:11.0`) and **`Mauren.Extensions.Plugins` `0.3.1`**. |
 | **Discord Library** | `Discord.Net` **`3.20.2`** | Includes `Discord.Net.Core`, `Discord.Net.Interactions`, `Discord.Net.Rest`, and `Discord.Net.WebSocket`. Match `3.20.x` and set `<ExcludeAssets>runtime</ExcludeAssets>` so host-shared assemblies preserve type identity. |
 | **ASP.NET Core / Blazor** | `<FrameworkReference Include="Microsoft.AspNetCore.App" />` | Provided by the host runtime when building Minimal API endpoints, Razor components, or using `[Authorize]`. Never bundle ASP.NET Core shared-framework DLLs in the plugin ZIP. |
 | **Extensions Packages** | `Microsoft.Extensions.*` **`11.0.x`** (host uses `11.0.1`) | `Configuration.Abstractions`, `DependencyInjection.Abstractions`, `FileProviders.Abstractions`, `Hosting.Abstractions`, `Logging.Abstractions`, `Options`. Set `<ExcludeAssets>runtime</ExcludeAssets>` (or rely on `Microsoft.AspNetCore.App` if already referenced). |

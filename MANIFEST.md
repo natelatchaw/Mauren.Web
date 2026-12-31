@@ -2,7 +2,7 @@
 
 > **Document Scope:** Formal specification for plugin manifest discovery, metadata schemas, visual assets, host navigation integration, and unload-safe projection. Companion code-level and runtime interface specification: [`INTERFACE.md`](INTERFACE.md).
 >
-> **Specification Baseline:** Targets **Mauren.Web** (`v0.1.0`) on **.NET 11 (`net11.0`)** backed by **`Mauren.Extensions.Plugins` `0.3.0`** (`Abstractions`, `Plugins`, `Hosting`, and `AspNetCore`).
+> **Specification Baseline:** Targets **Mauren.Web** (`v0.1.0-preview.6`) on **.NET 11 (`net11.0`)** backed by **`Mauren.Extensions.Plugins` `0.3.1`** (`Abstractions`, `Plugins`, `Hosting`, and `AspNetCore`).
 
 ---
 
@@ -48,7 +48,7 @@ The **Mauren.Web** plugin manifest provides an ASP.NET Core / Blazor host applic
 
 ```json
 {
-  "$schema": "https://natelatchaw.github.io/Mauren.Web/schemas/v0.1.0-preview.5/plugin.schema.json",
+  "$schema": "https://natelatchaw.github.io/Mauren.Web/schemas/v0.1.0-preview.6/plugin.schema.json",
   "Name": "Example Plugin",
   "Description": "Provides example slash commands, modals, APIs, and a dashboard.",
   "Version": "1.0.0",
