@@ -1,6 +1,6 @@
-﻿using Discord.Net;
-using Microsoft.Extensions.Configuration;
 using System;
+using Discord.Net;
+using Microsoft.Extensions.Configuration;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

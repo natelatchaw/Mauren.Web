@@ -1,14 +1,14 @@
-﻿using Discord;
+using System.Threading.Tasks;
+using System.Threading;
+using System;
 using Discord.Commands;
 using Discord.Interactions;
-using Discord.LibDave;
 using Discord.LibDave.Binding;
+using Discord.LibDave;
 using Discord.WebSocket;
+using Discord;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using System;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace Mauren.Discord.Infrastructure;
 
@@ -108,7 +108,7 @@ internal class LoggingBinderService : BackgroundService
         using CancellationTokenRegistration register = stoppingToken.Register(() => _taskCompletionSource.TrySetResult(true));
 
         // Await the task completion source
-        await _taskCompletionSource.Task;
+        await _taskCompletionSource.Task.ConfigureAwait(false);
 
         // Unsubscribe to events
         _client.Log -= OnClientLog;
@@ -127,7 +127,7 @@ internal class LoggingBinderService : BackgroundService
         LogLevel logLevel = value.Severity.Convert();
 
         // If log level is disabled
-        if (_clientLogger.IsEnabled(logLevel) is false)
+        if (!_clientLogger.IsEnabled(logLevel))
             // Short circuit
             return Task.CompletedTask;
 
@@ -154,7 +154,7 @@ internal class LoggingBinderService : BackgroundService
         LogLevel logLevel = value.Severity.Convert();
 
         // If log level is disabled
-        if (_commandLogger.IsEnabled(logLevel) is false)
+        if (!_commandLogger.IsEnabled(logLevel))
             // Short circuit
             return Task.CompletedTask;
 
@@ -181,7 +181,7 @@ internal class LoggingBinderService : BackgroundService
         LogLevel logLevel = value.Severity.Convert();
 
         // If log level is disabled
-        if (_interactionsLogger.IsEnabled(logLevel) is false)
+        if (!_interactionsLogger.IsEnabled(logLevel))
             // Short circuit
             return Task.CompletedTask;
 

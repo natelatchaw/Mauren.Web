@@ -2,16 +2,16 @@
 
     <div class="card h-100">
 
-        @if (String.IsNullOrWhiteSpace(Cover) is false)
+        @if (!String.IsNullOrWhiteSpace(Cover))
         {
             <img class="card-img-top" src="@Cover" alt="@Title" style="aspect-ratio: 4/3; object-fit: cover;" draggable="false" />
         }
-        else if (String.IsNullOrWhiteSpace(FallbackIcon) is false)
+        else if (!String.IsNullOrWhiteSpace(FallbackIcon))
         {
             <div class="card-img-top bg-body-secondary d-flex align-items-center justify-content-center text-muted" style="aspect-ratio: 4/3;">
-            
+
                 <i class="bi bi-@FallbackIcon fs-1" aria-hidden="true"></i>
-                
+
             </div>
         }
 

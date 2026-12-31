@@ -1,10 +1,14 @@
 @using Mauren.Discord.Application.Abstractions.Messaging
+@using Mauren.Discord.Application.Abstractions.Plugins
 @using Mauren.Discord.Application.Abstractions.Validation
 @using Mauren.Discord.Application.Features.Plugins
 @using Mauren.Discord.Core
 @using Mauren.Discord.UI.Features.Plugins.Components
+@rendermode RenderMode.InteractiveServer
 @attribute [Route(Routes.Plugins.Installed)]
+@implements IDisposable
 @inject IDispatcher Dispatcher
+@inject IPluginRepository PluginRepository
 
 <PageTitle>Installed Plugins</PageTitle>
 
@@ -12,14 +16,18 @@
 
     <TitleCard Title="Installed Plugins" Subtitle="View and manage loaded plugins" />
 
-    @if (String.IsNullOrWhiteSpace(_successMessage) is false)
+    @if (!String.IsNullOrWhiteSpace(_successMessage))
     {
-        <Alert Variant="success" IsDismissible="true">@_successMessage</Alert>
+        <Alert Variant="success" IsDismissible="true" OnDismiss="() => _successMessage = null">
+            @_successMessage
+        </Alert>
     }
 
-    @if (String.IsNullOrWhiteSpace(_errorMessage) is false)
+    @if (!String.IsNullOrWhiteSpace(_errorMessage))
     {
-        <Alert Variant="danger" IsDismissible="true">@_errorMessage</Alert>
+        <Alert Variant="danger" IsDismissible="true" OnDismiss="() => _errorMessage = null">
+            @_errorMessage
+        </Alert>
     }
 
     <PageCard Title="Currently Installed Plugins">
@@ -48,31 +56,51 @@
     private List<PluginManifestViewModel> _plugins = [];
     private String? _successMessage;
     private String? _errorMessage;
+    private Boolean _isDisposed;
 
     protected override async Task OnInitializedAsync()
     {
+        _isDisposed = false;
+        PluginRepository.PluginsChanged += OnPluginsChanged;
         await LoadPluginsAsync();
     }
 
-    private async Task LoadPluginsAsync()
+    private async Task LoadPluginsAsync(Boolean clearErrorMessage = true)
     {
-        _errorMessage = null;
-        _plugins.Clear();
+        if (clearErrorMessage)
+        {
+            _errorMessage = null;
+        }
 
-        Result<IEnumerable<PluginManifest>> result = await Dispatcher.DispatchAsync<GetPluginsQuery, IEnumerable<PluginManifest>>(new GetPluginsQuery());
+        GetPluginsQuery query = new();
+        Result<IEnumerable<PluginManifest>> result = await Dispatcher
+            .DispatchAsync<GetPluginsQuery, IEnumerable<PluginManifest>>(query);
 
-        if (result.Error is String error)
+        if (result.Error is { } error)
         {
             _errorMessage = error;
             return;
         }
 
         result.TryGetValue(out IEnumerable<PluginManifest>? plugins);
+        List<PluginManifestViewModel> viewModels = [];
         foreach (PluginManifest plugin in plugins ?? [])
         {
-            _plugins.Add(await plugin.AsViewModel());
+            viewModels.Add(await plugin.AsViewModel());
         }
+
+        _plugins = viewModels;
     }
+
+    private void OnPluginsChanged() => _ = InvokeAsync(async () =>
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+        await LoadPluginsAsync(clearErrorMessage: false);
+        StateHasChanged();
+    });
 
     private async Task RemovePluginAsync(String pluginId)
     {
@@ -81,15 +109,16 @@
 
         try
         {
-            Result result = await Dispatcher.DispatchAsync<RemovePluginCommand>(new RemovePluginCommand(pluginId));
+            RemovePluginCommand command = new(pluginId);
+            Result result = await Dispatcher
+                .DispatchAsync<RemovePluginCommand>(command);
 
-            if (result.Error is String error)
+            if (result.Error is { } error)
             {
                 _errorMessage = error;
                 return;
             }
 
-            await LoadPluginsAsync();
             _successMessage = "Plugin removed successfully.";
         }
         catch (ValidationException exception)
@@ -100,5 +129,11 @@
         {
             _errorMessage = exception.Message;
         }
+    }
+
+    void IDisposable.Dispose()
+    {
+        PluginRepository.PluginsChanged -= OnPluginsChanged;
+        _isDisposed = true;
     }
 }

@@ -1,6 +1,6 @@
-﻿using System;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Threading;
+using System;
 using Mauren.Discord.Application.Abstractions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -12,8 +12,19 @@ namespace Mauren.Web;
 /// </summary>
 internal sealed class RequestAuthorizer : IRequestAuthorizer, IDisposable
 {
+    /// <summary>
+    /// ASP.NET Core authorization service evaluating named policies.
+    /// </summary>
     private readonly IAuthorizationService _authorizationService;
+
+    /// <summary>
+    /// Authentication state provider for the current Blazor circuit or HTTP request.
+    /// </summary>
     private readonly AuthenticationStateProvider _authenticationStateProvider;
+
+    /// <summary>
+    /// Cached authentication state task for the active Blazor circuit.
+    /// </summary>
     private Task<AuthenticationState>? _authenticationStateTask;
 
     /// <summary>
@@ -43,6 +54,10 @@ internal sealed class RequestAuthorizer : IRequestAuthorizer, IDisposable
     public void Dispose() =>
         _authenticationStateProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
 
+    /// <summary>
+    /// Updates the cached authentication state task when the Blazor circuit authentication state changes.
+    /// </summary>
+    /// <param name="task">The updated authentication state task.</param>
     private void OnAuthenticationStateChanged(Task<AuthenticationState> task) =>
         _authenticationStateTask = task;
 }

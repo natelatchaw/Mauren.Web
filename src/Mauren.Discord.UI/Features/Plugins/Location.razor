@@ -1,6 +1,7 @@
 @using Mauren.Discord.Application.Abstractions.Messaging
 @using Mauren.Discord.Application.Abstractions.Validation
 @using Mauren.Discord.Application.Features.Plugins
+@rendermode RenderMode.InteractiveServer
 @attribute [Route(Routes.Plugins.Location)]
 @inject IDispatcher Dispatcher
 
@@ -9,18 +10,22 @@
 <div class="vstack gap-2">
 
     <TitleCard Title="Plugin Directory" Subtitle="Set the location of the Plugin directory" />
-    
-    @if (String.IsNullOrWhiteSpace(_successMessage) is false)
+
+    @if (!String.IsNullOrWhiteSpace(_successMessage))
     {
-        <Alert Variant="success" IsDismissible="true">@_successMessage</Alert>
+        <Alert Variant="success" IsDismissible="true" OnDismiss="() => _successMessage = null">
+            @_successMessage
+        </Alert>
     }
 
-    @if (String.IsNullOrWhiteSpace(_errorMessage) is false)
+    @if (!String.IsNullOrWhiteSpace(_errorMessage))
     {
-        <Alert Variant="danger" IsDismissible="true">@_errorMessage</Alert>
+        <Alert Variant="danger" IsDismissible="true" OnDismiss="() => _errorMessage = null">
+            @_errorMessage
+        </Alert>
     }
 
-    <EditForm EditContext="_editContext" FormName="update-location" OnSubmit="OnSubmitAsync" Enhance>
+    <EditForm EditContext="_editContext" OnSubmit="OnSubmitAsync">
 
         <PageCard Title="Plugin Directory">
 
@@ -53,11 +58,11 @@
                 </fieldset>
 
             </ChildContent>
-            
+
             <Footer>
-                
+
                 <button class="btn btn-primary" type="submit">Save</button>
-                
+
             </Footer>
 
         </PageCard>
@@ -67,23 +72,38 @@
 </div>
 
 @code {
-    private EditContext _editContext = default!;
-    private ValidationMessageStore _messageStore = default!;
+    private EditContext _editContext = null!;
+    private ValidationMessageStore _messageStore = null!;
 
     private String? _currentPath;
     private String? _successMessage;
     private String? _errorMessage;
 
-    [SupplyParameterFromForm(FormName = "update-location")]
     private InputModel? Input { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
-        Input ??= new();
+        Input ??= new InputModel();
         _editContext = new EditContext(Input);
         _messageStore = new ValidationMessageStore(_editContext);
 
         await LoadLocationAsync();
+    }
+
+    private async Task LoadLocationAsync()
+    {
+        GetLocationQuery query = new();
+        Result<LocationInformation?> result = await Dispatcher
+            .DispatchAsync<GetLocationQuery, LocationInformation?>(query);
+
+        if (result.Error is { } error)
+        {
+            _errorMessage = error;
+            return;
+        }
+
+        result.TryGetValue(out LocationInformation? locationInformation);
+        _currentPath = locationInformation?.Value;
     }
 
     private async Task OnSubmitAsync()
@@ -97,7 +117,7 @@
             UpdateLocationCommand command = new(Input!.NewLocation ?? String.Empty);
             Result result = await Dispatcher.DispatchAsync(command);
 
-            if (result.Error is String error)
+            if (result.Error is { } error)
             {
                 _errorMessage = error;
                 return;
@@ -120,20 +140,6 @@
         {
             _errorMessage = exception.Message;
         }
-    }
-
-    private async Task LoadLocationAsync()
-    {
-        Result<LocationInformation?> result = await Dispatcher.DispatchAsync<GetLocationQuery, LocationInformation?>(new GetLocationQuery());
-
-        if (result.Error is String error)
-        {
-            _errorMessage = error;
-            return;
-        }
-
-        result.TryGetValue(out LocationInformation? locationInformation);
-        _currentPath = locationInformation?.Value;
     }
 
     private sealed class InputModel

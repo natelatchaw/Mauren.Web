@@ -1,7 +1,7 @@
-﻿using Microsoft.EntityFrameworkCore;
-using System;
 using System.Collections.Generic;
 using System.Text;
+using System;
+using Microsoft.EntityFrameworkCore;
 
 namespace Mauren.Discord.Infrastructure.Persistence;
 

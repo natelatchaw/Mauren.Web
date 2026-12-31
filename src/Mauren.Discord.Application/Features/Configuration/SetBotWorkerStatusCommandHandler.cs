@@ -1,8 +1,8 @@
-﻿using Mauren.Discord.Application.Abstractions;
-using Mauren.Discord.Application.Abstractions.Messaging;
-using System;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Threading;
+using System;
+using Mauren.Discord.Application.Abstractions.Messaging;
+using Mauren.Discord.Application.Abstractions;
 
 namespace Mauren.Discord.Application.Features.Configuration;
 
@@ -38,7 +38,9 @@ public class SetBotWorkerStatusCommandHandler : ICommandHandler<SetBotWorkerStat
         if (_controller.IsRunning == isRunning) return Result.Success();
 
         // Send the command
-        await _controller.SendCommandAsync(command, cancellationToken);
+        await _controller
+            .SendCommandAsync(command, cancellationToken)
+            .ConfigureAwait(false);
 
         // Create a cancellation token source and link the provided cancellation token
         using CancellationTokenSource cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -51,7 +53,9 @@ public class SetBotWorkerStatusCommandHandler : ICommandHandler<SetBotWorkerStat
             while (_controller.IsRunning != isRunning)
             {
                 // Delay for 50ms
-                await Task.Delay(50, cancellationTokenSource.Token);
+                await Task
+                    .Delay(50, cancellationTokenSource.Token)
+                    .ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)

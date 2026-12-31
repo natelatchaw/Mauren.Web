@@ -1,29 +1,29 @@
-using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Collections;
 using System.IO;
 using System.Net.Http;
 using System.Threading.Tasks;
-using Discord;
+using System;
 using Discord.Commands;
 using Discord.Interactions;
 using Discord.LibDave;
 using Discord.Rest;
 using Discord.Webhook;
 using Discord.WebSocket;
+using Discord;
 using Mauren.Discord.Application.Abstractions;
 using Mauren.Discord.Core;
 using Mauren.Web.Components;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.Repositories;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -78,11 +78,11 @@ public static class ProgramExtensions
     /// <summary>
     /// Register application services in the provided <paramref name="services"/>.
     /// </summary>
-    /// 
+    ///
     /// <param name="services">
     /// The <see cref="IServiceCollection"/> to register services in.
     /// </param>
-    /// 
+    ///
     /// <param name="configuration">
     /// The application's <see cref="IConfiguration"/> provider.
     /// </param>
@@ -153,11 +153,11 @@ public static class ProgramExtensions
     /// <summary>
     /// Configure the application request processing pipeline.
     /// </summary>
-    /// 
+    ///
     /// <param name="application">
     /// The application host.
     /// </param>
-    /// 
+    ///
     /// <param name="environment">
     /// The application's <see cref="IWebHostEnvironment"/>.
     /// </param>

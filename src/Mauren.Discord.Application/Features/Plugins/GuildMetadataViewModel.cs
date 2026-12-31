@@ -1,8 +1,8 @@
-﻿using Discord;
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using System;
+using Discord;
 
 namespace Mauren.Discord.Application.Features.Plugins;
 
@@ -44,8 +44,10 @@ public static class GuildMetadataViewModelExtensions
     /// <returns>A task containing the projected <see cref="GuildMetadataViewModel"/>.</returns>
     public static async Task<GuildMetadataViewModel> AsViewModel(this IGuild guild)
     {
-        IReadOnlyCollection<IGuildUser> users = await guild.GetUsersAsync();
-        IEnumerable<IGuildUser> members = users.Where((IGuildUser user) => user.IsBot is false);
+        IReadOnlyCollection<IGuildUser> users = await guild
+            .GetUsersAsync()
+            .ConfigureAwait(false);
+        IEnumerable<IGuildUser> members = users.Where((IGuildUser user) => !user.IsBot);
         GuildMetadataViewModel result = new GuildMetadataViewModel
         {
             Id = guild.Id,

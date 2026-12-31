@@ -1,7 +1,7 @@
-﻿using Mauren.Discord.Application.Abstractions;
-using Mauren.Discord.Application.Abstractions.Messaging;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Threading;
+using Mauren.Discord.Application.Abstractions.Messaging;
+using Mauren.Discord.Application.Abstractions;
 
 namespace Mauren.Discord.Application.Features.Connection;
 
