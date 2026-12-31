@@ -1,60 +1,62 @@
 @using Mauren.Discord.Application.Abstractions.Messaging
 @using Mauren.Discord.Application.Abstractions.Validation
 @using Mauren.Discord.Application.Features.Plugins
-@using Microsoft.AspNetCore.Http
+@rendermode RenderMode.InteractiveServer
 @attribute [Route(Routes.Plugins.Upload)]
 @inject IDispatcher Dispatcher
 
 <PageTitle>Upload Plugins</PageTitle>
 
 <div class="vstack gap-2">
-    
+
     <TitleCard Title="Upload Plugins" Subtitle="Upload a Plugin Archive (.zip) to be loaded by the system" />
 
-    @if (String.IsNullOrWhiteSpace(_successMessage) is false)
+    @if (!String.IsNullOrWhiteSpace(_successMessage))
     {
-        <Alert Variant="success" IsDismissible="true">
+        <Alert Variant="success" IsDismissible="true" OnDismiss="() => _successMessage = null">
             @_successMessage <a class="alert-link" href="@Routes.Plugins.Installed">View installed plugins</a>.
         </Alert>
     }
 
-    @if (String.IsNullOrWhiteSpace(_errorMessage) is false)
+    @if (!String.IsNullOrWhiteSpace(_errorMessage))
     {
-        <Alert Variant="danger" IsDismissible="true">@_errorMessage</Alert>
+        <Alert Variant="danger" IsDismissible="true" OnDismiss="() => _errorMessage = null">
+            @_errorMessage
+        </Alert>
     }
 
     <PageCard Title="Plugin Archive">
 
-        <form method="post" enctype="multipart/form-data" @formname="upload-plugin" @onsubmit="OnSubmitAsync" data-enhance>
+        <div class="input-group">
 
-            <AntiforgeryToken />
+            <InputFile class="form-control" OnChange="OnFileSelected" accept=".zip,application/zip" />
 
-            <div class="input-group">
+            <button class="btn btn-primary" type="button" @onclick="OnSubmitAsync">Upload</button>
 
-                <input class="form-control" type="file" name="File" accept=".zip,application/zip" />
+        </div>
 
-                <button class="btn btn-primary" type="submit">Upload</button>
-
-            </div>
-
-            @if (String.IsNullOrWhiteSpace(_fileValidationError) is false)
-            {
-                <span class="text-danger">@_fileValidationError</span>
-            }
-
-        </form>
+        @if (!String.IsNullOrWhiteSpace(_fileValidationError))
+        {
+            <span class="text-danger">@_fileValidationError</span>
+        }
 
     </PageCard>
 
 </div>
 
 @code {
+    private const Int64 MaxUploadBytes = 100 * 1024 * 1024;
+
     private String? _successMessage;
     private String? _errorMessage;
     private String? _fileValidationError;
+    private IBrowserFile? _selectedFile;
 
-    [SupplyParameterFromForm(FormName = "upload-plugin")]
-    private IFormFile? File { get; set; }
+    private void OnFileSelected(InputFileChangeEventArgs eventArgs)
+    {
+        _selectedFile = eventArgs.File;
+        _fileValidationError = null;
+    }
 
     private async Task OnSubmitAsync()
     {
@@ -62,7 +64,7 @@
         _errorMessage = null;
         _fileValidationError = null;
 
-        if (File is null || File.Length == 0)
+        if (_selectedFile is null || _selectedFile.Size == 0)
         {
             _fileValidationError = "Please select a valid plugin archive (.zip).";
             return;
@@ -70,20 +72,21 @@
 
         try
         {
+            await using Stream uploadStream = _selectedFile.OpenReadStream(MaxUploadBytes);
             using MemoryStream stream = new();
-            await File.CopyToAsync(stream);
+            await uploadStream.CopyToAsync(stream);
             stream.Seek(0, SeekOrigin.Begin);
 
-            UploadPluginCommand command = new(File.FileName, File.ContentType, stream);
+            UploadPluginCommand command = new(_selectedFile.Name, _selectedFile.ContentType, stream);
             Result result = await Dispatcher.DispatchAsync(command);
 
-            if (result.Error is String error)
+            if (result.Error is { } error)
             {
                 _errorMessage = error;
                 return;
             }
 
-            _successMessage = $"Uploaded '{File.FileName}' successfully.";
+            _successMessage = $"Uploaded '{_selectedFile.Name}' successfully.";
         }
         catch (ValidationException exception)
         {

@@ -1,6 +1,6 @@
-﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 
 namespace Mauren.Discord.Application.Abstractions.Validation;
 
@@ -10,10 +10,10 @@ namespace Mauren.Discord.Application.Abstractions.Validation;
 public class ValidationException : AggregateException
 {
     /// <summary>
-    /// Constructs a new <see cref="Exception"/> from the provided collection 
+    /// Constructs a new <see cref="Exception"/> from the provided collection
     /// of <see cref="ValidationError"/>s.
     /// </summary>
-    /// 
+    ///
     /// <param name="errors">
     /// A collection of <see cref="ValidationError"/>s.
     /// </param>
@@ -28,14 +28,14 @@ public class ValidationException : AggregateException
     public IEnumerable<ValidationError> Errors { get; }
 
     /// <summary>
-    /// Converts a collection of <see cref="ValidationError"/>s to 
+    /// Converts a collection of <see cref="ValidationError"/>s to
     /// a collection of <see cref="Exception"/>s.
     /// </summary>
-    /// 
+    ///
     /// <param name="errors">
     /// A collection of <see cref="ValidationError"/>s.
     /// </param>
-    /// 
+    ///
     /// <returns>
     /// A collection of <see cref="Exception"/>s.
     /// </returns>

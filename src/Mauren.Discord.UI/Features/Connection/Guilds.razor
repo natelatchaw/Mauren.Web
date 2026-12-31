@@ -2,6 +2,7 @@
 @using Mauren.Discord.Application.Features.Connection
 @using Mauren.Discord.UI.Features.Connection.Components
 @using global::Discord
+@rendermode RenderMode.InteractiveServer
 @attribute [Route(Routes.Connection.Guilds)]
 @inject IDispatcher Dispatcher
 
@@ -11,9 +12,11 @@
 
     <TitleCard Title="Guilds" Subtitle="Manage Connected Guilds" />
 
-    @if (String.IsNullOrWhiteSpace(_errorMessage) is false)
+    @if (!String.IsNullOrWhiteSpace(_errorMessage))
     {
-        <Alert Variant="danger" IsDismissible="true">@_errorMessage</Alert>
+        <Alert Variant="danger" IsDismissible="true" OnDismiss="() => _errorMessage = null">
+            @_errorMessage
+        </Alert>
     }
 
     <PageCard Title="Current Guild Membership">

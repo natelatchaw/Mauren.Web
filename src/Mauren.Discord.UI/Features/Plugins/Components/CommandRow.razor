@@ -1,0 +1,126 @@
+﻿@using Mauren.Discord.Application.Abstractions.Modules
+@using Mauren.Discord.Application.Features.Plugins
+
+<tr class="align-middle">
+    <td>
+        <code>@(((ICommandRegistration)Item.Registration).Name)</code>
+        @if (Item.IsDisabledLocally && !String.IsNullOrWhiteSpace(Item.DisabledReason))
+        {
+            <div class="small text-muted">@Item.DisabledReason</div>
+        }
+    </td>
+    <td>
+        <span class="badge text-bg-secondary">@Item.Registration.Command.Type</span>
+        @if (Item.Registration.Command is SlashGroupMetadata)
+        {
+            <span class="badge text-bg-dark">Group</span>
+        }
+    </td>
+    <td>
+        <div class="d-flex flex-wrap gap-1">
+            @if (Item.IsDisabledLocally)
+            {
+                <span class="badge text-bg-danger">Disabled Locally</span>
+            }
+            @if (Item.GlobalRemoteRegistration is not null)
+            {
+                <span class="badge text-bg-primary">Global</span>
+            }
+            @if (Item.GuildRemoteRegistration is not null)
+            {
+                <span class="badge text-bg-info">Guild</span>
+            }
+            @if (Item.HasCrossScopeDuplicate)
+            {
+                <span class="badge text-bg-warning">Duplicate (Global + Guild)</span>
+            }
+            @if (!Item.IsDisabledLocally && Item.GlobalRemoteRegistration is null && Item.GuildRemoteRegistration is null)
+            {
+                <span class="badge bg-body-secondary text-body-secondary">Not Deployed</span>
+            }
+        </div>
+    </td>
+    <td class="text-end">
+        <div class="btn-group btn-group-sm">
+            <button type="button"
+                    class="btn @(Item.IsDisabledLocally ? "btn-outline-success" : "btn-outline-secondary")"
+                    @onclick="() => OnToggleDisable.InvokeAsync(Item)">
+                @(Item.IsDisabledLocally ? "Enable" : "Disable")
+            </button>
+
+            @if (!Item.IsDisabledLocally)
+            {
+                <button type="button"
+                        class="btn @(HasRemoteInTargetScope ? "btn-outline-success" : "btn-outline-primary")"
+                        title="@(SelectedGuildId.HasValue ? "Deploy to selected guild" : "Deploy globally")"
+                        @onclick="() => OnDeploy.InvokeAsync(Item)">
+                    @(HasRemoteInTargetScope ? "Redeploy" : "Deploy")
+                </button>
+            }
+
+            @if (HasRemoteInTargetScope)
+            {
+                <button type="button"
+                        class="btn btn-outline-danger"
+                        @onclick="() => OnUndeploy.InvokeAsync(Item)">
+                    Undeploy
+                </button>
+            }
+
+            @if (Item.HasCrossScopeDuplicate && SelectedGuildId.HasValue)
+            {
+                <button type="button"
+                        class="btn btn-outline-warning"
+                        title="Remove global registration and keep guild"
+                        @onclick="() => OnRemediate.InvokeAsync((Item, ScopeRemediationAction.RemoveGlobalKeepGuild))">
+                    Keep Guild
+                </button>
+            }
+        </div>
+    </td>
+</tr>
+
+@code {
+    /// <summary>
+    /// Gets or sets the command item view model to render.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required CommandItemViewModel Item { get; set; }
+
+    /// <summary>
+    /// Gets or sets the currently selected Discord guild identifier, or <see langword="null"/> for global scope.
+    /// </summary>
+    [Parameter]
+    public UInt64? SelectedGuildId { get; set; }
+
+    /// <summary>
+    /// Callback invoked when the user requests deploying this command to the target scope.
+    /// </summary>
+    [Parameter]
+    public EventCallback<CommandItemViewModel> OnDeploy { get; set; }
+
+    /// <summary>
+    /// Callback invoked when the user requests undeploying this command from the target scope.
+    /// </summary>
+    [Parameter]
+    public EventCallback<CommandItemViewModel> OnUndeploy { get; set; }
+
+    /// <summary>
+    /// Callback invoked when the user toggles the local disabled state for this command.
+    /// </summary>
+    [Parameter]
+    public EventCallback<CommandItemViewModel> OnToggleDisable { get; set; }
+
+    /// <summary>
+    /// Callback invoked when the user triggers cross-scope duplicate remediation for this command.
+    /// </summary>
+    [Parameter]
+    public EventCallback<(CommandItemViewModel Item, ScopeRemediationAction Action)> OnRemediate { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the command is deployed in the currently selected scope.
+    /// </summary>
+    private Boolean HasRemoteInTargetScope => SelectedGuildId.HasValue
+        ? Item.GuildRemoteRegistration is not null
+        : Item.GlobalRemoteRegistration is not null;
+}

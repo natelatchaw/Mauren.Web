@@ -1,0 +1,76 @@
+@using Mauren.Discord.Application.Features.Plugins
+
+<details open>
+    <summary class="d-flex justify-content-between align-items-center px-3 py-2 bg-body-tertiary border-bottom">
+        <span>
+            <strong>@Group.PluginName</strong>
+            @if (Group.Version is not null)
+            {
+                <span class="text-muted ms-2">v@(Group.Version)</span>
+            }
+        </span>
+        <span class="badge text-bg-secondary">@Group.Commands.Count</span>
+    </summary>
+
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Command</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (CommandItemViewModel item in Group.Commands)
+                {
+                    <CommandRow Item="item"
+                                SelectedGuildId="SelectedGuildId"
+                                OnDeploy="OnDeploy"
+                                OnUndeploy="OnUndeploy"
+                                OnToggleDisable="OnToggleDisable"
+                                OnRemediate="OnRemediate" />
+                }
+            </tbody>
+        </table>
+    </div>
+</details>
+
+@code {
+    /// <summary>
+    /// Gets or sets the plugin command group to render.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required PluginCommandGroupViewModel Group { get; set; }
+
+    /// <summary>
+    /// Gets or sets the currently selected Discord guild identifier, or <see langword="null"/> for global scope.
+    /// </summary>
+    [Parameter]
+    public UInt64? SelectedGuildId { get; set; }
+
+    /// <summary>
+    /// Callback invoked when the user requests deploying a command in this group.
+    /// </summary>
+    [Parameter]
+    public EventCallback<CommandItemViewModel> OnDeploy { get; set; }
+
+    /// <summary>
+    /// Callback invoked when the user requests undeploying a command in this group.
+    /// </summary>
+    [Parameter]
+    public EventCallback<CommandItemViewModel> OnUndeploy { get; set; }
+
+    /// <summary>
+    /// Callback invoked when the user toggles the local disabled state for a command in this group.
+    /// </summary>
+    [Parameter]
+    public EventCallback<CommandItemViewModel> OnToggleDisable { get; set; }
+
+    /// <summary>
+    /// Callback invoked when the user triggers cross-scope duplicate remediation for a command in this group.
+    /// </summary>
+    [Parameter]
+    public EventCallback<(CommandItemViewModel Item, ScopeRemediationAction Action)> OnRemediate { get; set; }
+}

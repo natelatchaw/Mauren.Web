@@ -1,10 +1,10 @@
-﻿using Discord.WebSocket;
+using System.Threading.Tasks;
+using System.Threading;
+using System;
+using Discord.WebSocket;
 using Mauren.Discord.Application.Abstractions;
 using Mauren.Discord.Application.Features.Connection;
 using Microsoft.Extensions.Hosting;
-using System;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace Mauren.Discord.Infrastructure;
 
@@ -95,7 +95,9 @@ internal sealed class ConnectionStatusTracker : BackgroundService, IConnectionSt
 
         try
         {
-            await Task.Delay(Timeout.InfiniteTimeSpan, stoppingToken);
+            await Task
+                .Delay(Timeout.InfiniteTimeSpan, stoppingToken)
+                .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

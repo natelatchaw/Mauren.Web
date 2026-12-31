@@ -1,8 +1,10 @@
-﻿using Mauren.Discord.Application.Abstractions;
-using Mauren.Discord.Application.Features.Configuration;
-using Microsoft.Extensions.FileProviders;
-using System;
 using System.IO;
+using System;
+using Mauren.Discord.Application.Abstractions;
+using Mauren.Discord.Application.Features.Configuration;
+using Mauren.Discord.Core;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
 
 namespace Mauren.Discord.Infrastructure.Plugins;
 
@@ -15,6 +17,11 @@ internal class PluginFileProviderFactory : IPluginFileProviderFactory
     private readonly IOptionsProvider<BotOptions> _optionsProvider;
 
     /// <summary>
+    /// Keyed configuration <see cref="IFileProvider"/> used to resolve relative plugin paths.
+    /// </summary>
+    private readonly IFileProvider _fileProvider;
+
+    /// <summary>
     /// A lock object for thread safety.
     /// </summary>
     private readonly Object _lock = new();
@@ -22,9 +29,12 @@ internal class PluginFileProviderFactory : IPluginFileProviderFactory
     /// <summary>
     /// Initializes a new instance of <see cref="PluginFileProviderFactory"/>.
     /// </summary>
+    /// <param name="fileProvider">The keyed <see cref="FileProviderKeys.Config"/> <see cref="IFileProvider"/> used to anchor relative plugin paths.</param>
     /// <param name="optionsProvider">The bot options provider.</param>
-    public PluginFileProviderFactory(IOptionsProvider<BotOptions> optionsProvider)
+    public PluginFileProviderFactory([FromKeyedServices(FileProviderKeys.Config)] IFileProvider fileProvider,
+        IOptionsProvider<BotOptions> optionsProvider)
     {
+        _fileProvider = fileProvider;
         _optionsProvider = optionsProvider;
     }
 
@@ -41,27 +51,40 @@ internal class PluginFileProviderFactory : IPluginFileProviderFactory
     /// <inheritdoc/>
     IFileProvider IPluginFileProviderFactory.GetProvider()
     {
+        // Get the current plugin path
+        String? configuredPath = _optionsProvider.Current.PluginPath;
+
         // If the current plugin path is null/whitespace
-        if (String.IsNullOrWhiteSpace(_optionsProvider.Current.PluginPath))
+        if (String.IsNullOrWhiteSpace(configuredPath))
         {
             throw new InvalidOperationException("Plugin path is not set in the options provider.");
         }
 
+        // Get the root path from the file provider
+        String? rootPath = _fileProvider switch
+        {
+            PhysicalFileProvider physicalFileProvider => physicalFileProvider.Root,
+            _ => _fileProvider.GetFileInfo(String.Empty).PhysicalPath,
+        };
+
         // Get the absolute path of the current plugin path (PhysicalFileProvider requires an absolute path)
-        String absolutePath = Path.GetFullPath(_optionsProvider.Current.PluginPath);
+        String absolutePath = !Path.IsPathRooted(configuredPath) && !String.IsNullOrWhiteSpace(rootPath)
+            ? Path.GetFullPath(configuredPath, rootPath)
+            : Path.GetFullPath(configuredPath);
 
         // Lock to prevent race conditions during concurrent access
         lock (_lock)
         {
             // If the current path is the same as the existing path and a provider already exists
-            if (absolutePath.Equals(ExistingPath, StringComparison.OrdinalIgnoreCase) && ExistingProvider is IFileProvider currentProvider)
+            if (absolutePath.Equals(ExistingPath, StringComparison.OrdinalIgnoreCase) &&
+                ExistingProvider is { } currentProvider)
             {
                 // Return the existing provider
                 return currentProvider;
             }
 
             // If the current path does not exist
-            if (Directory.Exists(absolutePath) is false)
+            if (!Directory.Exists(absolutePath))
             {
                 // Create the directory
                 Directory.CreateDirectory(absolutePath);

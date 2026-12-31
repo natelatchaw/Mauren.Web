@@ -1,28 +1,29 @@
-using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Collections;
 using System.IO;
 using System.Net.Http;
 using System.Threading.Tasks;
-using Discord;
+using System;
 using Discord.Commands;
 using Discord.Interactions;
 using Discord.LibDave;
 using Discord.Rest;
 using Discord.Webhook;
 using Discord.WebSocket;
+using Discord;
 using Mauren.Discord.Application.Abstractions;
+using Mauren.Discord.Core;
 using Mauren.Web.Components;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.Repositories;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -52,11 +53,11 @@ public class Program
         // Enable static web assets
         builder.WebHost.UseStaticWebAssets();
 
+        // Add the content directory
+        builder.Services.AddFileProviders(builder.Configuration, builder.Environment);
+
         // Configure the application's services
         builder.Services.ConfigureServices(builder.Configuration, builder.Environment);
-
-        // Add the content directory
-        builder.Services.AddContentFileProvider(builder.Environment);
 
         // Build the application host
         await using WebApplication host = builder.Build();
@@ -77,11 +78,11 @@ public static class ProgramExtensions
     /// <summary>
     /// Register application services in the provided <paramref name="services"/>.
     /// </summary>
-    /// 
+    ///
     /// <param name="services">
     /// The <see cref="IServiceCollection"/> to register services in.
     /// </param>
-    /// 
+    ///
     /// <param name="configuration">
     /// The application's <see cref="IConfiguration"/> provider.
     /// </param>
@@ -91,9 +92,6 @@ public static class ProgramExtensions
     /// </param>
     public static void ConfigureServices(this IServiceCollection services, IConfigurationManager configuration, IHostEnvironment? environment = null)
     {
-        // Add appsettings in Content folder
-        configuration.AddJsonFile("Content/appsettings.json", optional: true, reloadOnChange: true);
-
         // Add Razor Components services
         services.AddRazorComponents()
             .AddInteractiveServerComponents(options =>
@@ -108,28 +106,7 @@ public static class ProgramExtensions
         services.AddCurrentUser<CurrentUser>();
         services.AddScoped<IRequestAuthorizer, RequestAuthorizer>();
 
-        // Add Data Protection services
-        services.AddDataProtection()
-            .SetApplicationName("Mauren.Web");
-
-        // Configure Key Management options
-        services.AddOptions<KeyManagementOptions>()
-            .Configure<IFileProvider, ILoggerFactory>((keyManagementOptions, fileProvider, loggerFactory) =>
-            {
-                // Get the root directory of the file provider
-                String? rootDirectoryPath = fileProvider switch
-                {
-                    PhysicalFileProvider physicalFileProvider => physicalFileProvider.Root,
-                    _ => fileProvider.GetFileInfo(String.Empty).PhysicalPath,
-                };
-
-                if (!String.IsNullOrWhiteSpace(rootDirectoryPath))
-                {
-                    String keysPath = Path.Combine(rootDirectoryPath, "DataProtection-Keys");
-                    DirectoryInfo keysDirectory = Directory.CreateDirectory(keysPath);
-                    keyManagementOptions.XmlRepository = new FileSystemXmlRepository(keysDirectory, loggerFactory);
-                }
-            });
+        services.AddDataProtectionWithKeyManagement(configuration);
 
         services.Configure<ForwardedHeadersOptions>(configuration.GetSection("ForwardedHeaders"));
         services.AddForwardedHeadersEnvironmentShim();
@@ -159,7 +136,8 @@ public static class ProgramExtensions
                 })
                 .ForwardHostService<DiscordSocketClient>()
                 .ForwardHostService<IDiscordClient>()
-                .ForwardHostService<IFileProvider>()
+                .ForwardKeyedHostService<IFileProvider>(FileProviderKeys.Config)
+                .ForwardKeyedHostService<IFileProvider>(FileProviderKeys.Media)
                 .UseShadowCopying();
         });
         // Add Plugin endpoints and Razor components
@@ -175,11 +153,11 @@ public static class ProgramExtensions
     /// <summary>
     /// Configure the application request processing pipeline.
     /// </summary>
-    /// 
+    ///
     /// <param name="application">
     /// The application host.
     /// </param>
-    /// 
+    ///
     /// <param name="environment">
     /// The application's <see cref="IWebHostEnvironment"/>.
     /// </param>
@@ -299,25 +277,5 @@ public static class ProgramExtensions
                 .AddInteractiveServerRenderMode()
                 .AddDiscordUIComponents();
         });
-    }
-}
-
-/// <summary>
-/// Extension methods for registering <see cref="IFileProvider"/> services.
-/// </summary>
-public static class IFileProviderExtensions
-{
-    /// <summary>
-    /// Registers a singleton <see cref="PhysicalFileProvider"/> rooted at the specified <paramref name="subpath"/> under the content root.
-    /// </summary>
-    /// <param name="services">The <see cref="IServiceCollection"/> to register the file provider in.</param>
-    /// <param name="environment">The hosting environment providing the content root path.</param>
-    /// <param name="subpath">The relative subpath under the content root. Defaults to <c>Content</c>.</param>
-    /// <returns>The provided <see cref="IServiceCollection"/> instance for chaining.</returns>
-    public static IServiceCollection AddContentFileProvider(this IServiceCollection services, IHostEnvironment environment, String subpath = "Content")
-    {
-        String contentPath = Path.Combine(environment.ContentRootPath, subpath);
-        services.AddSingleton<IFileProvider>(new PhysicalFileProvider(contentPath));
-        return services;
     }
 }

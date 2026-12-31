@@ -1,12 +1,12 @@
-﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
-using Mauren.Discord.Application.Abstractions;
+using System.Threading;
+using System;
 using Mauren.Discord.Application.Abstractions.Plugins;
+using Mauren.Discord.Application.Abstractions;
 using Mauren.Discord.Core;
 using Mauren.Extensions.Plugins;
 using Microsoft.Extensions.FileProviders;
@@ -336,7 +336,7 @@ internal class PluginRepository<TContract> : IPluginRepository<TContract>, IDisp
 
         // Determine loaded plugin contexts
         List<IPluginContext<TContract>> loadedPluginContexts = _pluginLoader.Plugins
-            // Filter existing plugin IDs from all loaded plugin contexts 
+            // Filter existing plugin IDs from all loaded plugin contexts
             .Where(pluginContext => !existingPluginIds.Contains(pluginContext.Id))
             // Snapshot with a list
             .ToList();

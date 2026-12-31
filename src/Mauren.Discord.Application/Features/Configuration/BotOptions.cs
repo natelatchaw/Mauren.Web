@@ -1,5 +1,5 @@
-﻿using Microsoft.Extensions.Configuration;
 using System;
+using Microsoft.Extensions.Configuration;
 
 namespace Mauren.Discord.Application.Features.Configuration;
 

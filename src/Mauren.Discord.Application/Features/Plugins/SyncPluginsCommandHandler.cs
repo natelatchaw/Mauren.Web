@@ -1,8 +1,8 @@
-﻿using Mauren.Discord.Application.Abstractions.Messaging;
-using Mauren.Discord.Application.Abstractions.Modules;
-using System;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Threading;
+using System;
+using Mauren.Discord.Application.Abstractions.Messaging;
+using Mauren.Discord.Application.Abstractions.Modules;
 
 namespace Mauren.Discord.Application.Features.Plugins;
 

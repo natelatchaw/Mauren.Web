@@ -2,7 +2,7 @@
 
 > **Repository Baseline (as of audit)**
 > - **Branch:** `release/v0.1.0` → `main`
-> - **Version:** `0.1.0-preview.1` *(active release target: `0.1.0`)* | **Runtime / TFM:** `net11.0` (Blazor SSR + Enhanced Navigation, `Discord.Net 3.20.2`, `Mauren.Extensions.Plugins 0.3.1`, Linux Docker / Unraid) | **Tests:** `30` (`test/Mauren.Discord.Infrastructure.Tests/`)
+> - **Version:** `0.1.0-preview.6` *(active release target: `0.1.0`)* | **Runtime / TFM:** `net11.0` (Blazor SSR + Enhanced Navigation, `Discord.Net 3.20.2`, `Mauren.Extensions.Plugins 0.3.1`, Linux Docker / Unraid) | **Tests:** `30` (`test/Mauren.Discord.Infrastructure.Tests/`)
 > - **Projects / Modules:** `Mauren.Discord.Core`, `Mauren.Discord.Application`, `Mauren.Discord.Infrastructure`, `Mauren.Discord.UI`, `Mauren.Web`
 > - **Companion Spec:** Plugin authoring contracts live in [`INTERFACE.md`](INTERFACE.md).
 >
@@ -28,18 +28,18 @@ Work in this order to resolve the production `50035` command sync incident first
    - [x] `CONC-04` ← `CONC-02`, `CONC-03` *(upload deduplication & atomic upgrade)*
 2. [ ] **Phase 2 — P1 Core DI, State & Lifecycle Correctness:**
    - [x] `BUG-03` *(root — `IDispatcher` Scoped lifetime, prerequisite for `FEAT-05`)*
-   - [ ] `BUG-05` *(root — `OptionsProvider` safety, prerequisite for `FEAT-01`)*
+   - [x] `BUG-05` *(root — `OptionsProvider` safety, prerequisite for `FEAT-01`)*
    - [ ] `BUG-06` *(root — `Token.razor` `Result` check, prerequisite for `ARCH-02`)*
    - [ ] `CONC-05` *(root — singleton event leaks in `InteractionHandler` & `BotWorker`)*
    - [ ] `CONC-06` ← `CONC-05` *(`BotWorker.StopClientAsync` shutdown token)*
    - [ ] `DEVX-01` *(root — secrets/Docker hygiene)*
    - [ ] `FEAT-06` ← `DEVX-01` *(`GET /healthz` endpoint for Docker/Unraid)*
 3. [ ] **Phase 3 — P1 Command Management Console & Contract Enforcement:**
-   - [ ] `FEAT-01` ← `CONC-01`, `BUG-05` *(persistent `Content/commands.json` local state & runtime blocking)*
-   - [ ] `FEAT-02` ← `FEAT-01` *(individual deploy/unsync & disabled-aware bulk sync)*
-   - [ ] `FEAT-03` ← `FEAT-02` *(remote Discord inspection & duplicate remediation workflows)*
+   - [x] `FEAT-01` ← `CONC-01`, `BUG-05` *(persistent `Content/commands.json` local state & runtime blocking)*
+   - [x] `FEAT-02` ← `FEAT-01` *(individual deploy/unsync & disabled-aware bulk sync)*
+   - [x] `FEAT-03` ← `FEAT-02` *(remote Discord inspection & duplicate remediation workflows)*
    - [ ] `PERF-01` *(root — consolidate `GetGuildsQuery` & eliminate N+1 `GetUsersAsync()`)*
-   - [ ] `FEAT-04` ← `FEAT-03`, `PERF-01` *(plugin-grouped UI at `/discord/plugins/commands`)*
+   - [x] `FEAT-04` ← `FEAT-03`, `PERF-01` *(plugin-grouped UI at `/admin/plugins/commands`)*
    - [ ] `ARCH-01` ← `BUG-01` *(external plugin audit & `INTERFACE.md` update)*
 4. [x] **Phase 4 — P1 Admin Area & OIDC RBAC:**
    - [x] `BUG-04` *(root — fail-closed `Policies.Administrator` & OIDC role mapping)*
@@ -76,7 +76,7 @@ flowchart TD
 
     subgraph P2["Phase 2 — P1 DI, Lifecycle & Ops"]
         BUG03["BUG-03: Scoped IDispatcher"]:::done
-        BUG05["BUG-05: OptionsProvider safety"]:::todo
+        BUG05["BUG-05: OptionsProvider safety"]:::done
         BUG06["BUG-06: Token.razor Result check"]:::todo
         CONC05["CONC-05: Singleton event leaks"]:::todo
         CONC06["CONC-06: BotWorker shutdown token"]:::todo
@@ -85,11 +85,11 @@ flowchart TD
     end
 
     subgraph P3["Phase 3 — P1 Command Management & Contract"]
-        FEAT01["FEAT-01: Local command state store"]:::todo
-        FEAT02["FEAT-02: Individual deploy/unsync"]:::todo
-        FEAT03["FEAT-03: Remote duplicate remediation"]:::todo
+        FEAT01["FEAT-01: Local command state store"]:::done
+        FEAT02["FEAT-02: Individual deploy/unsync"]:::done
+        FEAT03["FEAT-03: Remote duplicate remediation"]:::done
         PERF01["PERF-01: Shared GetGuildsQuery"]:::todo
-        FEAT04["FEAT-04: Plugin-grouped Commands UI"]:::todo
+        FEAT04["FEAT-04: Plugin-grouped Commands UI"]:::done
         ARCH01["ARCH-01: External plugin audit & SPEC"]:::todo
     end
 
@@ -170,7 +170,7 @@ flowchart TD
 | `BUG-02` | **P0** | [x] | — | `Infrastructure` | Fix `PluginRepository` `IFileInfo` reference keying, `.deps.json` probing & silent 0-plugin loads |
 | `BUG-03` | **P1** | [x] | — | `Application` | Fix `IDispatcher` captive dependency (`AddSingleton` → `AddScoped`) & unused `_logger` |
 | `BUG-04` | **P1** | [x] | — | `Web` | Fix omitted `Policies.Administrator` throwing when `OIDC_ADMIN_ROLES` is empty |
-| `BUG-05` | **P1** | [ ] | — | `Infrastructure` | Fix `OptionsProvider` in-place mutation on failed write & missing parent directory creation |
+| `BUG-05` | **P1** | [x] | — | `Infrastructure` | Fix `OptionsProvider` in-place mutation on failed write & missing parent directory creation |
 | `BUG-06` | **P1** | [ ] | — | `UI` | Fix `Token.razor` discarding `Result` from `Dispatcher.DispatchAsync` |
 | `BUG-07` | **P2** | [ ] | `CONC-05` | `Infrastructure` | Fix `InteractionCommandErrorHandler` spacing, `ModuleInfo.Name` & unused `_client` |
 | `BUG-08` | **P2** | [x] | `BUG-01` | `Infrastructure` | Replace `.SingleOrDefault()` in `InteractionHandler.SearchModalCommand` with ambiguity guard |
@@ -189,10 +189,10 @@ flowchart TD
 | `ARCH-07` | **P2** | [ ] | `CONC-02` | `Core` / `Application` / `UI` | Decouple `PluginMetadata.Icon` from `IFileInfo` & map `Discord.IGuild` to pure DTOs |
 | `ARCH-08` | **P2** | [ ] | — | Solution-Wide | Remove orphaned folder, stray SQLite artifacts, dead code & decide on `BotDbContext` |
 | `PERF-01` | **P1** | [ ] | — | `Application` / `UI` | Consolidate duplicate `GetGuildsQuery` & remove N+1 `GetUsersAsync()` calls |
-| `FEAT-01` | **P1** | [ ] | `CONC-01`, `BUG-05` | `Core` / `Application` / `Infrastructure` | Persistent local command state (`Content/commands.json`) & runtime blocking |
-| `FEAT-02` | **P1** | [ ] | `FEAT-01` | `Application` / `Infrastructure` | Individual command deploy/unsync & disabled-aware bulk sync |
-| `FEAT-03` | **P1** | [ ] | `FEAT-02` | `Application` | Remote Discord command inspection & cross-scope duplicate remediation workflows |
-| `FEAT-04` | **P1** | [ ] | `FEAT-03`, `PERF-01` | `UI` | Nested plugin-grouped command management UI at `/discord/plugins/commands` |
+| `FEAT-01` | **P1** | [x] | `CONC-01`, `BUG-05` | `Core` / `Application` / `Infrastructure` | Persistent local command state (`Content/commands.json`) & runtime blocking |
+| `FEAT-02` | **P1** | [x] | `FEAT-01` | `Application` / `Infrastructure` | Individual command deploy/unsync & disabled-aware bulk sync |
+| `FEAT-03` | **P1** | [x] | `FEAT-02` | `Application` | Remote Discord command inspection & cross-scope duplicate remediation workflows |
+| `FEAT-04` | **P1** | [x] | `FEAT-03`, `PERF-01` | `UI` | Nested plugin-grouped command management UI at `/admin/plugins/commands` |
 | `FEAT-05` | **P1** | [x] | `BUG-03`, `BUG-04` | `Web` / `UI` / `Application` | Migrate admin area to `/admin/*`, enforce 3-layer OIDC RBAC & user-scoped plugin nav |
 | `FEAT-06` | **P1** | [ ] | `DEVX-01` | `Web` | Add anonymous `GET /healthz` endpoint for container health monitoring |
 | `FEAT-07` | **P2** | [ ] | `ARCH-01` | `Web` / `INTERFACE.md` | *(Optional)* Narrow `IPluginInteractionExecutor` facade for unrouted plugin interactions |
@@ -279,7 +279,7 @@ flowchart TD
   - Empty `OIDC_ADMIN_ROLES` fails closed cleanly with a startup warning and zero runtime exceptions.
   - Both single-string and JSON-array OIDC group/role claims evaluate correctly.
 
-### [ ] `BUG-05` (`P1`) — Fix `OptionsProvider<TOptions>` Mutation & Missing Directory Edge Cases
+### [x] `BUG-05` (`P1`) — Fix `OptionsProvider<TOptions>` Mutation & Missing Directory Edge Cases
 - **Files & Symbols:**
   - `src/Mauren.Discord.Infrastructure/Configuration/OptionsProvider.cs` (lines 117–122, 176–204)
 - **Problem / Current Behavior:**
@@ -528,7 +528,7 @@ flowchart TD
   - `src/Mauren.Discord.Application/Features/Plugins/GetGuildsQuery*.cs` & `GuildMetadataViewModel.cs` (lines 34–46)
 - **Problem / Current Behavior:**
   - `GetGuildsQuery`, `GetGuildsQueryHandler`, and `GuildMetadataViewModel` are copy-pasted in both `Connection` (`Cover`) and `Plugins` (`IconUrl`).
-  - Both `AsViewModel()` methods call `await guild.GetUsersAsync()` sequentially per guild just to count non-bot members—even on `/discord/plugins/commands` where only `Id` and `Name` are needed. Without `GatewayIntents.GuildMembers`, this is both slow (N+1) and inaccurate.
+  - Both `AsViewModel()` methods call `await guild.GetUsersAsync()` sequentially per guild just to count non-bot members—even on `/admin/plugins/commands` where only `Id` and `Name` are needed. Without `GatewayIntents.GuildMembers`, this is both slow (N+1) and inaccurate.
 - **Architectural Design Direction & Learning Topics:**
   - Consolidate into one shared query returning a clean DTO (`GuildSummary` with `Id`, `Name`, `IconUrl`, `MemberCount` from `SocketGuild.MemberCount` / `ApproximateMemberCount`).
 - **Acceptance Criteria:**
@@ -538,7 +538,7 @@ flowchart TD
 
 ## 5. Planned Feature Initiatives
 
-### [ ] `FEAT-01` (`P1`) — Persistent Local Command State (`Content/commands.json`) & Runtime Blocking
+### [x] `FEAT-01` (`P1`) — Persistent Local Command State (`Content/commands.json`) & Runtime Blocking
 - **Target Package:** `Mauren.Discord.Core`, `Mauren.Discord.Application`, `Mauren.Discord.Infrastructure`
 - **Goal:**
   - Persist local command disable state and scope preferences across plugin upgrades and container restarts (`{AssemblyName}:{CommandType}:{TopLevelName}` and optional `:{SubcommandName}`).
@@ -549,7 +549,7 @@ flowchart TD
 - **Acceptance Criteria:**
   - Disabling a command/subcommand persists across restarts and short-circuits runtime execution ephemerally.
 
-### [ ] `FEAT-02` (`P1`) — Individual Command Deploy, Unsync & Disabled-Aware Bulk Sync
+### [x] `FEAT-02` (`P1`) — Individual Command Deploy, Unsync & Disabled-Aware Bulk Sync
 - **Target Package:** `Mauren.Discord.Application`, `Mauren.Discord.Infrastructure`
 - **Goal:**
   - Support deploying/undeploying individual top-level commands or `[Group]` modules (Global or Guild) and bulk-syncing only enabled commands.
@@ -561,7 +561,7 @@ flowchart TD
   - Individual unsync removes only that command from the targeted scope.
   - Disabling one command inside a multi-command module preserves its siblings on bulk sync.
 
-### [ ] `FEAT-03` (`P1`) — Remote Discord Inspection & Cross-Scope Duplicate Remediation Workflows
+### [x] `FEAT-03` (`P1`) — Remote Discord Inspection & Cross-Scope Duplicate Remediation Workflows
 - **Target Package:** `Mauren.Discord.Application` (`Features/Plugins/`)
 - **Goal:**
   - Correlate local loaded commands, plugin metadata, local overrides, and live Discord REST commands to detect cross-scope (`Global + Guild`) duplicates and orphaned remote commands.
@@ -572,7 +572,7 @@ flowchart TD
   - `MoveGlobalToGuild` aborts before deleting Global if guild deploy fails.
   - Orphaned remote commands are surfaced and individually deletable.
 
-### [ ] `FEAT-04` (`P1`) — Nested Plugin-Grouped Command Management UI (`/discord/plugins/commands`)
+### [x] `FEAT-04` (`P1`) — Nested Plugin-Grouped Command Management UI (`/admin/plugins/commands`)
 - **Target Package:** `Mauren.Discord.UI` (`Features/Plugins/`)
 - **Goal:**
   - Render commands grouped beneath their parent plugin with nested `[Group]` subcommands, SSR-safe actions, and duplicate remediation banners.

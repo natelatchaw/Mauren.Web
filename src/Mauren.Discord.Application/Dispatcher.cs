@@ -1,10 +1,10 @@
-﻿using Mauren.Discord.Application.Abstractions.Messaging;
-using Microsoft.Extensions.DependencyInjection;
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Threading;
+using System;
+using Mauren.Discord.Application.Abstractions.Messaging;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Mauren.Discord.Application;
 
@@ -47,7 +47,9 @@ internal class Dispatcher : IDispatcher
             .Aggregate(handlerDelegate, (next, behavior) => () => behavior.HandleAsync(command, next, cancellationToken));
 
         // Invoke the pipeline and return the result (always a ValueTuple)
-        return await pipeline.Invoke();
+        return await pipeline
+            .Invoke()
+            .ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
@@ -70,6 +72,8 @@ internal class Dispatcher : IDispatcher
             .Aggregate(handlerDelegate, (next, behavior) => () => behavior.HandleAsync(query, next, cancellationToken));
 
         // Invoke the pipeline and return the result
-        return await pipeline.Invoke();
+        return await pipeline
+            .Invoke()
+            .ConfigureAwait(false);
     }
 }

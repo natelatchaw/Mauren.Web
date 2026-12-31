@@ -1,7 +1,7 @@
+using System;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
-using System;
 
 namespace Mauren.Web;
 
@@ -15,7 +15,7 @@ public static class OpenIdConnectEnvironmentShimExtensions
     /// Overrides OpenID Connect options, claim mappings, and role mappings using short <c>OIDC_*</c>
     /// environment variables.
     /// </summary>
-    /// 
+    ///
     /// <remarks>
     /// <list type="bullet">
     ///   <item>
@@ -32,7 +32,7 @@ public static class OpenIdConnectEnvironmentShimExtensions
     ///     </description>
     ///   </item>
     /// </list>
-    /// 
+    ///
     /// <para><b>OIDC Options</b></para>
     /// <list type="bullet">
     ///   <item>
@@ -72,7 +72,7 @@ public static class OpenIdConnectEnvironmentShimExtensions
     ///     <description>Comma-separated scopes appended to <see cref="OpenIdConnectOptions.Scope">Scope</see></description>
     ///   </item>
     /// </list>
-    /// 
+    ///
     /// <para><b>Claim Mappings</b></para>
     /// <list type="bullet">
     ///   <item>
@@ -96,7 +96,7 @@ public static class OpenIdConnectEnvironmentShimExtensions
     ///     <description><see cref="OpenIdConnectClaimMappings.EmailClaimType">EmailClaimType</see></description>
     ///   </item>
     /// </list>
-    /// 
+    ///
     /// <para><b>Role Mappings</b></para>
     /// <list type="bullet">
     ///   <item>
@@ -109,11 +109,11 @@ public static class OpenIdConnectEnvironmentShimExtensions
     ///   </item>
     /// </list>
     /// </remarks>
-    /// 
+    ///
     /// <param name="services">
     /// The <see cref="IServiceCollection">IServiceCollection</see> to register the environment override post-configurators in.
     /// </param>
-    /// 
+    ///
     /// <returns>
     /// The provided <see cref="IServiceCollection">IServiceCollection</see> instance for chaining.
     /// </returns>
@@ -149,7 +149,7 @@ public static class OpenIdConnectEnvironmentShimExtensions
             {
                 foreach (String scope in scopes)
                 {
-                    if (options.Scope.Contains(scope) is false)
+                    if (!options.Scope.Contains(scope))
                     {
                         options.Scope.Add(scope);
                     }
@@ -196,7 +196,7 @@ public static class OpenIdConnectEnvironmentShimExtensions
     private static Boolean TryGetEnv(String name, out String value)
     {
         String? raw = Environment.GetEnvironmentVariable(name);
-        if (String.IsNullOrWhiteSpace(raw) is false)
+        if (!String.IsNullOrWhiteSpace(raw))
         {
             value = raw.Trim();
             return true;

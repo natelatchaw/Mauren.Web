@@ -1,4 +1,4 @@
-﻿@inject NavigationManager NavigationManager
+@inject NavigationManager NavigationManager
 
 <div id="@Identifier"
      class="accordion-collapse collapse @(IsSection() ? "show" : "")"
@@ -7,7 +7,7 @@
     <div class="accordion-body p-0 pb-2">
 
         <ul class="nav nav-pills flex-column gap-1 ps-2">
-            
+
             @ChildContent
 
         </ul>
@@ -16,17 +16,16 @@
 
 </div>
 
-
 @code {
     [Parameter]
     public required String Identifier { get; set; }
-    
+
     [Parameter]
     public required String RelativePath { get; set; }
-    
+
     [Parameter]
     public required String Parent { get; set; }
-    
+
     [Parameter]
     [EditorRequired]
     public required RenderFragment ChildContent { get; set; }

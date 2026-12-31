@@ -1,8 +1,8 @@
-﻿using Mauren.Discord.Application.Abstractions;
-using Mauren.Discord.Application.Abstractions.Messaging;
-using Mauren.Discord.Application.Features.Configuration;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Threading;
+using Mauren.Discord.Application.Abstractions.Messaging;
+using Mauren.Discord.Application.Abstractions;
+using Mauren.Discord.Application.Features.Configuration;
 
 namespace Mauren.Discord.Application.Features.Plugins;
 
@@ -24,11 +24,13 @@ public class UpdateLocationCommandHandler : ICommandHandler<UpdateLocationComman
     public async ValueTask<Result> HandleAsync(UpdateLocationCommand command, CancellationToken cancellationToken = default)
     {
         // Update the token via the options provider
-        await _optionsProvider.UpdateAsync((BotOptions options) =>
-        {
-            // Set the token value to the command's new token value
-            options.PluginPath = command.NewLocation;
-        }, cancellationToken);
+        await _optionsProvider
+            .UpdateAsync((BotOptions options) =>
+            {
+                // Set the token value to the command's new token value
+                options.PluginPath = command.NewLocation;
+            }, cancellationToken)
+            .ConfigureAwait(false);
 
         // Return a success result
         return Result.Success();

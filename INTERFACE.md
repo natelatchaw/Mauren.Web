@@ -2,7 +2,7 @@
 
 > **Document Scope:** This specification is completely self-contained and is designed to be read by developers and autonomous AI orchestrators with zero prior knowledge of the host application's source code. Reading only this document (alongside [`MANIFEST.md`](MANIFEST.md) for manifest and navigation metadata) provides every contract, convention, runtime guarantee, packaging rule, and edge case needed to design, compile, package, and deploy a fully functional plugin for **Mauren.Web**.
 >
-> **Specification Baseline:** Targets **Mauren.Web** on **.NET 11 (`net11.0`)** backed by **`Mauren.Extensions.Plugins` `0.3.0`** (`Abstractions`, `Plugins`, `Hosting`, and `Endpoints`, from branch `feat/razor-config-and-clean-unloading` @ `89c9450`).
+> **Specification Baseline:** Targets **Mauren.Web** (`v0.1.0-preview.6`) on **.NET 11 (`net11.0`)** backed by **`Mauren.Extensions.Plugins` `0.3.1`** (`Abstractions`, `Plugins`, `Hosting`, and `AspNetCore`).
 
 ---
 
@@ -33,7 +33,7 @@ A plugin **MUST** provide the required entry contract and **MAY** combine any of
 | Component | Requirement / Value | Notes |
 | :--- | :--- | :--- |
 | **Language** | C# | Use `Sdk="Microsoft.NET.Sdk.Razor"` for plugins with Razor UI or static assets, or `Sdk="Microsoft.NET.Sdk"` for headless Discord/API-only plugins. |
-| **Target Framework** | **`net11.0`** | Matches both **Mauren.Web** (`mcr.microsoft.com/dotnet/aspnet:11.0`) and **`Mauren.Extensions.Plugins` `0.3.0`**. |
+| **Target Framework** | **`net11.0`** | Matches both **Mauren.Web** (`mcr.microsoft.com/dotnet/aspnet:11.0`) and **`Mauren.Extensions.Plugins` `0.3.1`**. |
 | **Discord Library** | `Discord.Net` **`3.20.2`** | Includes `Discord.Net.Core`, `Discord.Net.Interactions`, `Discord.Net.Rest`, and `Discord.Net.WebSocket`. Match `3.20.x` and set `<ExcludeAssets>runtime</ExcludeAssets>` so host-shared assemblies preserve type identity. |
 | **ASP.NET Core / Blazor** | `<FrameworkReference Include="Microsoft.AspNetCore.App" />` | Provided by the host runtime when building Minimal API endpoints, Razor components, or using `[Authorize]`. Never bundle ASP.NET Core shared-framework DLLs in the plugin ZIP. |
 | **Extensions Packages** | `Microsoft.Extensions.*` **`11.0.x`** (host uses `11.0.1`) | `Configuration.Abstractions`, `DependencyInjection.Abstractions`, `FileProviders.Abstractions`, `Hosting.Abstractions`, `Logging.Abstractions`, `Options`. Set `<ExcludeAssets>runtime</ExcludeAssets>` (or rely on `Microsoft.AspNetCore.App` if already referenced). |
@@ -90,7 +90,7 @@ When a plugin resolves a managed assembly (`AssemblyName`) or native library:
 > **CRITICAL PLUGIN DESIGN RULE:** Because the host may load plugins via **In-Memory** or **Shadow Copy** loading, plugins **MUST NEVER** use `Assembly.GetExecutingAssembly().Location`, `typeof(MyType).Assembly.Location`, or `AppContext.BaseDirectory` to locate persistent data, databases, configuration files, or static assets:
 > - Under **In-Memory** loading, `Assembly.Location` is `""`.
 > - Under **Shadow Copy** loading, `Assembly.Location` points to a temporary shadow folder that is deleted after unload.
-> - Always use injected **`IFileProvider`** (host's persistent `Content/` directory) for persistent files, **`IConfiguration`** for settings, **embedded assembly resources** (`GetManifestResourceStream`) for internal read-only templates/data, and **`wwwroot/` (`/_content/{AssemblyName}/...`)** for browser static assets.
+> - Always use the injected keyed **`IFileProvider`** (`[FromKeyedServices("config")]` for lightweight state/databases, `[FromKeyedServices("media")]` for bulk media) for persistent files, **`IConfiguration`** for settings, **embedded assembly resources** (`GetManifestResourceStream`) for internal read-only templates/data, and **`wwwroot/` (`/_content/{AssemblyName}/...`)** for browser static assets.
 
 ---
 
@@ -179,9 +179,10 @@ The following host services are available for constructor injection in Discord i
 | `Discord.Interactions.InteractionService` | Singleton | Host's Discord.Net `InteractionService`. |
 | `Discord.Commands.CommandService` | Singleton | Host's Discord.Net `CommandService`. |
 | `Microsoft.Extensions.Logging.ILogger<T>` / `ILoggerFactory` | Singleton | Integrated with the host's logging pipeline and `appsettings.json` log filters. |
-| `Microsoft.Extensions.Configuration.IConfiguration` | Singleton | Full host configuration (`appsettings.json`, persistent `Content/appsettings.json`, environment variables). |
+| `Microsoft.Extensions.Configuration.IConfiguration` | Singleton | Full host configuration (`appsettings.json`, persistent `config/appsettings.json`, environment variables). |
 | `Microsoft.Extensions.Options.IOptions<T>` / `IOptionsSnapshot<T>` / `IOptionsMonitor<T>` | Standard | Full Microsoft Options infrastructure backed by host `IConfiguration`. |
-| `Microsoft.Extensions.FileProviders.IFileProvider` | Singleton | `PhysicalFileProvider` rooted at the host's persistent `Content/` directory (`/app/Content` in Docker). |
+| `Microsoft.Extensions.FileProviders.IFileProvider` *(Key: `"config"`)* | Keyed Singleton | `PhysicalFileProvider` rooted at the host's persistent config/app-state directory (`/config` in Docker, `<ContentRoot>/config` locally). |
+| `Microsoft.Extensions.FileProviders.IFileProvider` *(Key: `"media"`)* | Keyed Singleton | `PhysicalFileProvider` rooted at the host's persistent bulk media directory (`/media` in Docker, `<ContentRoot>/media` locally). |
 | `Microsoft.Extensions.Hosting.IHostEnvironment` | Singleton | Host environment info (`ContentRootPath`, `EnvironmentName`, `ApplicationName`). |
 | `Microsoft.Extensions.Hosting.IHostApplicationLifetime` | Singleton | Host application lifecycle notifications *(prefer the `stoppingToken` passed to `IHostedService.StartAsync` / `BackgroundService.ExecuteAsync` rather than registering directly on `ApplicationStopping`; see Section 5.2)*. |
 | ASP.NET Core / Blazor Request & Circuit Services | Scoped (Web only) | Inside Minimal API endpoints and Razor components, host-scoped services such as `HttpContext`, `NavigationManager`, `AuthenticationStateProvider`, `IAuthorizationService`, `IAntiforgery`, and `IHttpContextAccessor` resolve directly from the host's request/circuit scope via `CompositeServiceProvider`. |
@@ -245,10 +246,10 @@ Because plugins run in collectible `AssemblyLoadContext` instances and can be ho
 | **Slash Commands** | `[SlashCommand("name", "description")]` | **Yes** | Routed via `DiscordSocketClient.SlashCommandExecuted`. Supports `[Group("name", "description")]`, `[Summary(...)]`, enums, optional parameters, and Discord.Net preconditions. |
 | **Modal Submissions** | `[ModalInteraction("custom_id")]` | **Yes** | Routed via `DiscordSocketClient.ModalSubmitted`. **CRITICAL:** The host matches `ModalCommandInfo.Name == socketModal.Data.CustomId` using **exact string equality**—wildcard patterns (such as `"my_modal:*"`) are **NOT** matched! Use fixed, exact `CustomId` strings. |
 | **Buttons / Select Menus** | `[ComponentInteraction(...)]` | **No** | Not subscribed in the host's `InteractionHandler`. See workaround below. |
-| **Autocomplete** | `[AutocompleteCommand(...)]` | **No** | Not subscribed in the host's `InteractionHandler`. See workaround below. |
+| **Autocomplete** | `[AutocompleteCommand(...)]`, `[Autocomplete(typeof(...))]` | **Yes** | Routed via `DiscordSocketClient.AutocompleteExecuted` (checks both `[AutocompleteCommand]` and slash-command parameter `IAutocompleteHandler` attributes). |
 | **User / Message Context Commands** | `[UserCommand(...)]`, `[MessageCommand(...)]` | **No** | Not subscribed in the host's `InteractionHandler`. See workaround below. |
 
-> **Workaround for Unrouted Interactions:** Because `DiscordSocketClient` and `InteractionService` are injectable singletons, a plugin needing buttons, select menus, or autocomplete can subscribe to `_socketClient.ButtonExecuted`, `_socketClient.SelectMenuExecuted`, or `_socketClient.AutocompleteExecuted` inside a plugin `BackgroundService` (and **MUST** unsubscribe when `stoppingToken` cancels or in `StopAsync`). Filter incoming `CustomId` / command names by a plugin-unique prefix so you do not interfere with other plugins.
+> **Workaround for Unrouted Interactions:** Because `DiscordSocketClient` and `InteractionService` are injectable singletons, a plugin needing buttons, select menus, or context commands can subscribe to `_socketClient.ButtonExecuted`, `_socketClient.SelectMenuExecuted`, `_socketClient.UserCommandExecuted`, or `_socketClient.MessageCommandExecuted` inside a plugin `BackgroundService` (and **MUST** unsubscribe when `stoppingToken` cancels or in `StopAsync`). Filter incoming `CustomId` / command names by a plugin-unique prefix so you do not interfere with other plugins.
 
 ### 6.3 Discord Client Configuration & Gateway Intents
 
@@ -260,7 +261,7 @@ The host initializes `DiscordSocketClient` with:
 
 - **Automatic Error Embeds:** Failed `IResult`s or unhandled exceptions producing an `InteractionCommandError` are caught by the host's `InteractionHandler`, which sends a user-facing error embed via `RespondAsync` (if unresponded) or `FollowupAsync` (if already deferred/responded).
 - **3-Second Discord Ack Window:** Call `await DeferAsync();` early for any work exceeding ~2 seconds, then reply with `await FollowupAsync(...);`.
-- **Command Syncing:** The host does **not** auto-register slash commands on startup. After uploading a plugin, an administrator clicks **Sync** (Global or per-Guild, `deleteMissing: true`) in **Plugins -> Commands** (`/discord/plugins/commands`). Follow Discord's slash-command naming rules (lowercase, 1–32 chars, `^[-_\p{L}\p{N}\p{sc=Deva}\p{sc=Thai}]{1,32}$`).
+- **Command Syncing:** The host does **not** auto-register slash commands on startup. After uploading a plugin, an administrator can **Sync** all locally enabled commands (Global or per-Guild) or individually **Deploy / Redeploy / Undeploy / Disable** commands in **Plugins -> Commands** (`/admin/plugins/commands`). Pre-flight duplicate validation runs before calling Discord REST. Follow Discord's slash-command naming rules (lowercase, 1–32 chars, `^[-_\p{L}\p{N}\p{sc=Deva}\p{sc=Thai}]{1,32}$`).
 
 ---
 
@@ -558,24 +559,43 @@ Plugin.Greeter.zip
 
 ## 11. Runtime Environment, Configuration & Persistent Storage
 
-### 11.1 Persistent Data Storage (`Content/` Directory)
+### 11.1 Persistent Data Storage (`"config"` vs. `"media"` Keyed `IFileProvider`s)
 
-- **NEVER store persistent databases or user data inside the plugin's own directory:** removing or replacing a plugin recursively deletes `<PluginPath>/<subpath>/`, and under Shadow Copy / In-Memory loading the assembly path is ephemeral or empty.
-- Inject **`Microsoft.Extensions.FileProviders.IFileProvider`** (a `PhysicalFileProvider` rooted at the host's persistent `Content/` directory, `/app/Content` in Docker) and read `PhysicalFileProvider.Root`, falling back to `IHostEnvironment.ContentRootPath`:
+The host exposes **two explicit keyed `IFileProvider` singletons** (with **no** default unkeyed `IFileProvider`) so plugins separate lightweight application state from bulk media storage:
+
+| DI Key | Container Path | Local Dev Path | Intended Purpose | Backing Storage Guidance |
+| :--- | :--- | :--- | :--- | :--- |
+| **`"config"`** | `/config` | `<ContentRoot>/config` | Lightweight persistent app state: plugin SQLite databases, JSON state files, small config artifacts | Fast cache / appdata (SSD) — **do not** write large media files here |
+| **`"media"`** | `/media` | `<ContentRoot>/media` | Bulk persistent media files: downloaded/transcoded audio, user-uploaded tracks, media libraries | Bulk array / capacity disks |
+
+- **NEVER store persistent databases, config, or media inside the plugin's own directory:** removing or replacing a plugin recursively deletes `<PluginPath>/<subpath>/`, and under Shadow Copy / In-Memory loading the assembly path is ephemeral or empty.
+- Inject the appropriate keyed **`Microsoft.Extensions.FileProviders.IFileProvider`** (`[FromKeyedServices("config")]` or `[FromKeyedServices("media")]`) and read `PhysicalFileProvider.Root`, falling back to `IHostEnvironment.ContentRootPath`:
   ```csharp
-  String contentRoot = fileProvider is PhysicalFileProvider physicalFileProvider
-      ? physicalFileProvider.Root
-      : Path.Combine(hostEnvironment.ContentRootPath, "Content");
-  String pluginDataDir = Path.Combine(contentRoot, "Plugin.Greeter");
-  Directory.CreateDirectory(pluginDataDir);
-  String dbPath = Path.Combine(pluginDataDir, "greeter.db");
+  public MyService(
+      [FromKeyedServices("config")] IFileProvider configFileProvider,
+      [FromKeyedServices("media")] IFileProvider mediaFileProvider,
+      IHostEnvironment hostEnvironment)
+  {
+      String configRoot = configFileProvider is PhysicalFileProvider physicalConfig
+          ? physicalConfig.Root
+          : Path.Combine(hostEnvironment.ContentRootPath, "config");
+
+      String mediaRoot = mediaFileProvider is PhysicalFileProvider physicalMedia
+          ? physicalMedia.Root
+          : Path.Combine(hostEnvironment.ContentRootPath, "media");
+
+      String pluginDataDir = Path.Combine(configRoot, "Plugin.Greeter");
+      Directory.CreateDirectory(pluginDataDir);
+      String dbPath = Path.Combine(pluginDataDir, "greeter.db");
+  }
   ```
+  *(In Blazor Razor components, use `[Inject(Key = "config")]` or `[Inject(Key = "media")]` on a component property.)*
   > **Note:** Do **not** call `fileProvider.GetFileInfo(String.Empty).PhysicalPath`—`PhysicalFileProvider.GetFileInfo(String.Empty)` returns `NotFoundFileInfo` whose `PhysicalPath` is `null`.
 
 ### 11.2 Configuration
 
 - Read configuration via `IConfiguration` (injected into `Startup(IConfiguration)` or any service) or bind strongly typed options with `services.Configure<MyOptions>(configuration.GetSection("PluginExample"))` and inject `IOptions<MyOptions>` / `IOptionsMonitor<MyOptions>`.
-- Administrators supply settings via `appsettings.json`, persistent `Content/appsettings.json` (`reloadOnChange: true`), or container environment variables (`PluginExample__ApiKey=...`).
+- Administrators supply settings via `appsettings.json`, persistent `/config/appsettings.json` (`reloadOnChange: true`), or container environment variables (`PluginExample__ApiKey=...`).
 - Always provide safe defaults when configuration keys are absent so the plugin never crashes on load.
 
 ### 11.3 Host Container Environment (Linux Docker Production)
@@ -972,4 +992,4 @@ Before emitting or deploying a plugin `.zip`, verify every applicable item:
 - [ ] **Static assets (if present):** Placed in `wwwroot/`, copied into `wwwroot/` at the archive root, and referenced via `/_content/{AssemblyName}/...`.
 - [ ] **Manifest & icon valid (if present):** Follows the schema, version format, route validation, and lowercase naming rules in [`MANIFEST.md`](MANIFEST.md).
 - [ ] **Flat ZIP root & size:** `<PluginName>.dll`, `<PluginName>.deps.json`, `plugin.json`, `icon.png`, and `wwwroot/` sit directly at archive root (no wrapper folder), published framework-dependent and RID-agnostic, total archive size under **100 MB**.
-- [ ] **Persistent storage:** All persistent files/databases are stored under the host's `Content/` directory via injected `IFileProvider`, never inside the plugin's extracted directory.
+- [ ] **Persistent storage:** All persistent files/databases are stored under the host's `"config"` (`/config`) or `"media"` (`/media`) directory via keyed `IFileProvider` (`[FromKeyedServices("config")]` / `[FromKeyedServices("media")]`), never inside the plugin's extracted directory.

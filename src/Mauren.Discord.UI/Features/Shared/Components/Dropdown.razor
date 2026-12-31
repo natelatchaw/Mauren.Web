@@ -2,12 +2,12 @@
 
     <a class="nav-link dropdown-toggle d-inline-flex align-items-center gap-2" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
 
-        @if (String.IsNullOrWhiteSpace(Icon) is false)
+        @if (!String.IsNullOrWhiteSpace(Icon))
         {
             <i class="bi bi-@Icon" aria-hidden="true"></i>
         }
 
-        @if (String.IsNullOrWhiteSpace(Title) is false)
+        @if (!String.IsNullOrWhiteSpace(Title))
         {
             <span class="">@Title</span>
         }

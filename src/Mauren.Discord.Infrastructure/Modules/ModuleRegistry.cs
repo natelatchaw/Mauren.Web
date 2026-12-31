@@ -1,9 +1,9 @@
-using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Threading;
+using System;
 using Discord.Interactions;
 
 namespace Mauren.Discord.Infrastructure.Modules;
@@ -102,7 +102,7 @@ internal sealed class ModuleRegistry : IModuleRegistry
         cancellationToken.ThrowIfCancellationRequested();
 
         // Try to get the module info's service provided from the provider registry
-        if (_providers.TryGetValue(moduleInfo, out IServiceProvider? serviceProvider) is false)
+        if (!_providers.TryGetValue(moduleInfo, out IServiceProvider? serviceProvider))
             throw new InvalidOperationException($"Could not determine {nameof(IServiceProvider)} for module {moduleInfo.Name}");
 
         // Return the service provider

@@ -4,7 +4,7 @@
 
     <NavLink class="dropdown-item d-flex align-items-center gap-2" href="@Href" title="@Title" Match="Match">
 
-        @if (String.IsNullOrWhiteSpace(Icon) is false)
+        @if (!String.IsNullOrWhiteSpace(Icon))
         {
             <i class="bi bi-@Icon" aria-hidden="true"></i>
         }

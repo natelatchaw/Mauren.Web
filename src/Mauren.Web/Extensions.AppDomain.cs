@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 
 namespace System;
 
@@ -11,16 +11,16 @@ public static class AppDomainExtensions
     /// Gets the base directory that the assembly resolver uses to probe
     /// for assemblies, combined with the provided <paramref name="path"/>.
     /// </summary>
-    /// 
+    ///
     /// <param name="appDomain">
     /// An application domain.
     /// </param>
-    /// 
+    ///
     /// <param name="path">
-    /// A <see cref="String"/> path to combine with the provided 
+    /// A <see cref="String"/> path to combine with the provided
     /// <paramref name="appDomain"/>'s <see cref="AppDomain.BaseDirectory"/>.
     /// </param>
-    /// 
+    ///
     /// <returns>
     /// The base directory that the assembly resolver uses to probe
     /// for assemblies, combined with the provided <paramref name="path"/>.
@@ -32,7 +32,7 @@ public static class AppDomainExtensions
         // Initialize a new directory info instance from the combined path
         DirectoryInfo directory = new(combinedPath);
         // If the directory does not exist, create it
-        if (directory.Exists is false) directory.Create();
+        if (!directory.Exists) directory.Create();
         // Return the combined path
         return combinedPath;
     }

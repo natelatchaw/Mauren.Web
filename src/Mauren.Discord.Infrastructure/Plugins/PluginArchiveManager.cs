@@ -1,12 +1,15 @@
-﻿using Mauren.Discord.Application.Abstractions;
-using Mauren.Discord.Application.Abstractions.Plugins;
-using Mauren.Discord.Application.Features.Configuration;
-using Microsoft.Extensions.Logging;
-using System;
-using System.IO;
 using System.IO.Compression;
-using System.Threading;
+using System.IO;
 using System.Threading.Tasks;
+using System.Threading;
+using System;
+using Mauren.Discord.Application.Abstractions.Plugins;
+using Mauren.Discord.Application.Abstractions;
+using Mauren.Discord.Application.Features.Configuration;
+using Mauren.Discord.Core;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
 
 namespace Mauren.Discord.Infrastructure.Plugins;
 
@@ -34,14 +37,24 @@ internal class PluginArchiveManager : IPluginArchiveManager
     private readonly IOptionsProvider<BotOptions> _optionsProvider;
 
     /// <summary>
+    /// Optional keyed configuration file provider used as the base path for relative plugin directories.
+    /// </summary>
+    private readonly IFileProvider? _configFileProvider;
+
+    /// <summary>
     /// Initializes a new instance of <see cref="PluginArchiveManager"/>.
     /// </summary>
     /// <param name="logger">The logger instance.</param>
     /// <param name="optionsProvider">The bot options provider.</param>
-    public PluginArchiveManager(ILogger<PluginArchiveManager> logger, IOptionsProvider<BotOptions> optionsProvider)
+    /// <param name="configFileProvider">The optional configuration <see cref="IFileProvider"/> used to resolve relative plugin paths.</param>
+    public PluginArchiveManager(
+        ILogger<PluginArchiveManager> logger,
+        IOptionsProvider<BotOptions> optionsProvider,
+        [FromKeyedServices(FileProviderKeys.Config)] IFileProvider? configFileProvider = null)
     {
         _logger = logger;
         _optionsProvider = optionsProvider;
+        _configFileProvider = configFileProvider;
     }
 
     /// <inheritdoc/>
@@ -54,7 +67,7 @@ internal class PluginArchiveManager : IPluginArchiveManager
             throw new InvalidOperationException($"Plugins directory has not been configured.");
 
         // Resolve the fully qualified path of the plugin directory
-        String absolutePath = Path.GetFullPath(currentPath);
+        String absolutePath = ResolvePluginDirectoryPath(currentPath);
         // If the path does not exist on disk
         if (!Directory.Exists(absolutePath))
         {
@@ -83,7 +96,7 @@ internal class PluginArchiveManager : IPluginArchiveManager
             // Resolve the fully qualified path of the entry's destination
             String absoluteDestinationPath = Path.GetFullPath(destinationPath);
             // If the absolute destination path does not start with the plugin subdirectory path (Zip Slip attack)
-            if (absoluteDestinationPath.StartsWith(pluginSubdirectory.FullName, StringComparison.OrdinalIgnoreCase) is false)
+            if (!absoluteDestinationPath.StartsWith(pluginSubdirectory.FullName, StringComparison.OrdinalIgnoreCase))
             {
                 // Delete the entire plugin subdirectory
                 pluginSubdirectory.Delete(recursive: true);
@@ -94,7 +107,7 @@ internal class PluginArchiveManager : IPluginArchiveManager
             // Get the subpath of the destination
             String? destinationSubpath = Path.GetDirectoryName(absoluteDestinationPath);
             // If the subpath of the destination is not null and does not yet exist
-            if (destinationSubpath != null && Directory.Exists(destinationSubpath) is false)
+            if (destinationSubpath != null && !Directory.Exists(destinationSubpath))
             {
                 // Create the entry's destination subpath
                 Directory.CreateDirectory(destinationSubpath);
@@ -127,7 +140,7 @@ internal class PluginArchiveManager : IPluginArchiveManager
         }
 
         // Resolve the fully qualified path of the plugin directory
-        String absolutePath = Path.GetFullPath(currentPath);
+        String absolutePath = ResolvePluginDirectoryPath(currentPath);
         // If the absolute path does not end with a directory seperator
         if (!absolutePath.EndsWith(Path.DirectorySeparatorChar))
         {
@@ -141,7 +154,7 @@ internal class PluginArchiveManager : IPluginArchiveManager
         // Get the full path of the target directory
         String targetDirectory = Path.GetFullPath(absoluteSubpath);
         // If the absolute destination path does not start with the plugin subdirectory path
-        if (targetDirectory.StartsWith(absolutePath, StringComparison.OrdinalIgnoreCase) is false)
+        if (!targetDirectory.StartsWith(absolutePath, StringComparison.OrdinalIgnoreCase))
         {
             // Throw exception
             throw new InvalidOperationException($"Subpath '{subpath}' attempts to delete outside the target directory");
@@ -175,6 +188,26 @@ internal class PluginArchiveManager : IPluginArchiveManager
                     tombstoneDirectory);
             }
         }
+    }
+
+    /// <summary>
+    /// Resolves <paramref name="configuredPath"/> to an absolute path, anchoring relative paths to the
+    /// configured <see cref="FileProviderKeys.Config"/> root when available.
+    /// </summary>
+    /// <param name="configuredPath">The configured plugin directory path.</param>
+    /// <returns>The resolved absolute directory path.</returns>
+    private String ResolvePluginDirectoryPath(String configuredPath)
+    {
+        String? configRoot = _configFileProvider switch
+        {
+            PhysicalFileProvider physical => physical.Root,
+            not null => _configFileProvider.GetFileInfo(String.Empty).PhysicalPath,
+            null => null,
+        };
+
+        return !Path.IsPathRooted(configuredPath) && !String.IsNullOrWhiteSpace(configRoot)
+            ? Path.GetFullPath(configuredPath, configRoot)
+            : Path.GetFullPath(configuredPath);
     }
 
     /// <summary>

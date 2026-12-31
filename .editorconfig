@@ -1,4 +1,5 @@
 ﻿[*.{cs,vb}]
+trim_trailing_whitespace = true
 
 # IDE0049: Simplify Names
 dotnet_style_predefined_type_for_locals_parameters_members = false

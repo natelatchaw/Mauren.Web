@@ -1,7 +1,7 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System;
 using Mauren.Discord.Core;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
@@ -41,10 +41,10 @@ internal static class PluginPageAuthorizationScanner
                 ? []
                 : pageType.GetCustomAttributes<AuthorizeAttribute>(inherit: true).ToArray();
 
-            Boolean requiresAuth = allowAnonymous is false && authorizeAttributes.Length > 0;
+            Boolean requiresAuth = !allowAnonymous && authorizeAttributes.Length > 0;
             String[] policies = authorizeAttributes
                 .Select((AuthorizeAttribute attribute) => attribute.Policy)
-                .Where((String? policy) => String.IsNullOrWhiteSpace(policy) is false)
+                .Where((String? policy) => !String.IsNullOrWhiteSpace(policy))
                 .Distinct(StringComparer.Ordinal)
                 .ToArray()!;
 

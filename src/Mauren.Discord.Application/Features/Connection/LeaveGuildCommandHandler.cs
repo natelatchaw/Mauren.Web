@@ -1,8 +1,8 @@
-﻿using Discord;
-using Mauren.Discord.Application.Abstractions.Messaging;
-using System;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Threading;
+using System;
+using Discord;
+using Mauren.Discord.Application.Abstractions.Messaging;
 
 namespace Mauren.Discord.Application.Features.Connection;
 
@@ -29,12 +29,16 @@ public class LeaveGuildCommandHandler : ICommandHandler<LeaveGuildCommand, Resul
         try
         {
             RequestOptions requestOptions = new() { CancelToken = cancellationToken };
-            IGuild? guild = await _client.GetGuildAsync(command.GuildId, options: requestOptions);
+            IGuild? guild = await _client
+                .GetGuildAsync(command.GuildId, options: requestOptions)
+                .ConfigureAwait(false);
             if (guild is null)
             {
                 return Result.Failure($"Guild '{command.GuildId} was not found.");
             }
-            await guild.LeaveAsync(requestOptions);
+            await guild
+                .LeaveAsync(requestOptions)
+                .ConfigureAwait(false);
 
             return Result.Success();
         }

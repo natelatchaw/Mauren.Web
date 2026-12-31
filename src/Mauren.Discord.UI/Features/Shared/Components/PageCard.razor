@@ -1,12 +1,12 @@
 <div class="card">
 
-    @if (String.IsNullOrWhiteSpace(Title) is false || Actions is not null)
+    @if (!String.IsNullOrWhiteSpace(Title) || Actions is not null)
     {
         <div class="card-header">
 
             <div class="hstack justify-content-between">
 
-                @if (String.IsNullOrWhiteSpace(Title) is false)
+                @if (!String.IsNullOrWhiteSpace(Title))
                 {
                     <h5 class="card-title m-0">@Title</h5>
                 }

@@ -1,0 +1,50 @@
+@using Mauren.Discord.Application.Abstractions.Modules
+
+@if (Orphans.Count > 0)
+{
+    <PageCard Title="Orphaned Remote Commands">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Type</th>
+                        <th scope="col">Scope</th>
+                        <th scope="col" class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (RemoteCommandRegistration orphan in Orphans)
+                    {
+                        <tr class="align-middle">
+                            <td><code>@orphan.Name</code></td>
+                            <td><span class="badge text-bg-secondary">@orphan.Type</span></td>
+                            <td>@(orphan.IsGlobal ? "Global" : $"Guild {orphan.GuildId}")</td>
+                            <td class="text-end">
+                                <button type="button"
+                                        class="btn btn-outline-danger btn-sm"
+                                        @onclick="() => OnDeleteOrphan.InvokeAsync(orphan)">
+                                    Delete
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </PageCard>
+}
+
+@code {
+    /// <summary>
+    /// Gets or sets the orphaned remote Discord commands that have no matching local registration.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<RemoteCommandRegistration> Orphans { get; set; }
+
+    /// <summary>
+    /// Callback invoked when the user requests deleting an orphaned remote command from Discord.
+    /// </summary>
+    [Parameter]
+    public EventCallback<RemoteCommandRegistration> OnDeleteOrphan { get; set; }
+}

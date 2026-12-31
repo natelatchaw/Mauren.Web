@@ -1,9 +1,9 @@
-﻿using Discord;
-using Mauren.Discord.Application.Abstractions.Messaging;
-using System;
 using System.Collections.Generic;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Threading;
+using System;
+using Discord;
+using Mauren.Discord.Application.Abstractions.Messaging;
 
 namespace Mauren.Discord.Application.Features.Connection;
 
@@ -29,7 +29,9 @@ public class GetGuildsQueryHandler : IQueryHandler<GetGuildsQuery, Result<IEnume
     {
         try
         {
-            IReadOnlyCollection<IGuild> results = await _client.GetGuildsAsync(CacheMode.AllowDownload);
+            IReadOnlyCollection<IGuild> results = await _client
+                .GetGuildsAsync(CacheMode.AllowDownload)
+                .ConfigureAwait(false);
 
             return Result<IEnumerable<IGuild>>.Success(results);
         }
