@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -155,10 +156,10 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
     async Task IModuleRepository.DeployCommandAsync(CommandMetadata commandMetadata, UInt64? guildId,
         CancellationToken cancellationToken)
     {
-        if (_commandStateStore.IsCommandOrParentDisabled(commandMetadata))
+        if (_commandStateStore.IsDisabled(commandMetadata))
         {
             throw new InvalidOperationException(
-                $"Cannot deploy {commandMetadata.CommandName} because it is disabled locally");
+                $"Cannot deploy {commandMetadata.Name} because it is disabled locally");
         }
 
         await _syncLock
@@ -167,35 +168,32 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
 
         try
         {
-            ModuleInfo? moduleInfo = commandMetadata.CommandType switch
+            switch (commandMetadata)
             {
-                CommandType.Slash => _interactionService.Modules
-                    .Where(module => !module.IsSubModule)
-                    .Where(module => module.IsSlashGroup)
-                    .Where(module => String.Equals(module.SlashGroupName, commandMetadata.CommandName, StringComparison.OrdinalIgnoreCase))
-                    .FirstOrDefault(module => MatchesAssembly(module, commandMetadata.AssemblyName)),
-                _ => null,
-            };
+                case SlashGroupMetadata:
+                    ModuleInfo? moduleInfo = _interactionService.FindModule(_moduleRegistry, commandMetadata);
+                    if (moduleInfo is not null)
+                    {
+                        await _interactionService
+                            .AddModulesAsync(guildId, deleteMissing: false, [moduleInfo])
+                            .ConfigureAwait(false);
+                    }
+                    break;
 
-            if (moduleInfo is not null)
-            {
-                await _interactionService
-                    .AddModulesAsync(guildId, deleteMissing: false, [moduleInfo])
-                    .ConfigureAwait(false);
+                case SlashCommandMetadata or UserCommandMetadata or MessageCommandMetadata:
+                    IApplicationCommandInfo? commandInfo = _interactionService.FindCommand(_moduleRegistry, commandMetadata);
+                    if (commandInfo is not null)
+                    {
+                        await _interactionService
+                            .AddCommandsAsync(guildId, deleteMissing: false, [commandInfo])
+                            .ConfigureAwait(false);
+                    }
+                    break;
 
-                return;
+                case SlashSubCommandMetadata slashSubCommandMetadata:
+                    throw new InvalidOperationException(
+                        $"Subcommand '{slashSubCommandMetadata.GroupName} {slashSubCommandMetadata.Name}' cannot be deployed independently");
             }
-
-            IApplicationCommandInfo commandInfo = FindCommandInfo(commandMetadata) switch
-            {
-                { } value => value,
-                _ => throw new InvalidOperationException(
-                    $"Loaded command '{commandMetadata.CommandName}' ({commandMetadata.CommandType}) was not found"),
-            };
-
-            await _interactionService
-                .AddCommandsAsync(guildId, deleteMissing: false, [commandInfo])
-                .ConfigureAwait(false);
         }
         finally
         {
@@ -205,7 +203,7 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
 
     /// <inheritdoc/>
     async Task IModuleRepository.UndeployCommandAsync(CommandMetadata commandMetadata, UInt64? guildId,
-        UInt64? remoteCommandId, Boolean disableLocally, CancellationToken cancellationToken)
+        Boolean disableLocally, CancellationToken cancellationToken)
     {
         await _syncLock
             .WaitAsync(cancellationToken)
@@ -213,13 +211,7 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
 
         try
         {
-            ApplicationCommandType commandType = commandMetadata.CommandType switch
-            {
-                CommandType.Slash => ApplicationCommandType.Slash,
-                CommandType.User => ApplicationCommandType.User,
-                CommandType.Message => ApplicationCommandType.Message,
-                _ => throw new NotSupportedException()
-            };
+            ApplicationCommandType commandType = commandMetadata.Type.AsApplicationCommandType();
 
             if (guildId.HasValue)
             {
@@ -229,10 +221,8 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
 
                 RestGuildCommand? matchingCommand = remoteCommands
                     .FirstOrDefault(command =>
-                        (remoteCommandId.HasValue &&
-                         command.Id == remoteCommandId.Value) ||
-                        (command.Type == commandType &&
-                         String.Equals(command.Name, commandMetadata.CommandName, StringComparison.OrdinalIgnoreCase)));
+                        command.Type == commandType &&
+                        String.Equals(command.Name, commandMetadata.Name, StringComparison.OrdinalIgnoreCase));
 
                 if (matchingCommand is not null)
                 {
@@ -249,10 +239,8 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
 
                 RestGlobalCommand? matchingCommand = remoteCommands
                     .FirstOrDefault(command =>
-                        (remoteCommandId.HasValue &&
-                         command.Id == remoteCommandId.Value) ||
-                        (command.Type == commandType &&
-                         String.Equals(command.Name, commandMetadata.CommandName, StringComparison.OrdinalIgnoreCase)));
+                        command.Type == commandType &&
+                        String.Equals(command.Name, commandMetadata.Name, StringComparison.OrdinalIgnoreCase));
 
                 if (matchingCommand is not null)
                 {
@@ -264,7 +252,7 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
 
             if (disableLocally && !String.IsNullOrWhiteSpace(commandMetadata.AssemblyName))
             {
-                String key = CommandStateKey.ForCommand(commandMetadata);
+                String key = CommandStateKey.For(commandMetadata);
                 await _commandStateStore
                     .SetDisabledAsync(key, isDisabled: true, reason: "Undeployed from Discord", cancellationToken)
                     .ConfigureAwait(false);
@@ -273,6 +261,50 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
         finally
         {
             _syncLock.Release();
+        }
+    }
+
+    async Task<IReadOnlyList<RemoteCommandRegistration>> IModuleRepository.GetRemoteCommandsAsync(UInt64? guildId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (_socketClient.LoginState != LoginState.LoggedIn)
+        {
+            return [];
+        }
+
+        if (guildId.HasValue)
+        {
+            IReadOnlyCollection<RestGuildCommand> commands = await _socketClient.Rest
+                .GetGuildApplicationCommands(guildId.Value)
+                .ConfigureAwait(false);
+
+            return commands
+                .Select(command => new RemoteCommandRegistration
+                {
+                    Id = command.Id,
+                    Name = command.Name,
+                    Type = command.Type.AsCommandType(),
+                    GuildId = guildId.Value,
+                })
+                .ToList();
+        }
+        else
+        {
+            IReadOnlyCollection<RestGlobalCommand> commands = await _socketClient.Rest
+                .GetGlobalApplicationCommands()
+                .ConfigureAwait(false);
+
+            return commands
+                .Select(command => new RemoteCommandRegistration
+                {
+                    Id = command.Id,
+                    Name = command.Name,
+                    Type = command.Type.AsCommandType(),
+                    GuildId = null,
+                })
+                .ToList();
         }
     }
 
@@ -461,7 +493,7 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
                 if (moduleInfo.IsSlashGroup && !String.IsNullOrWhiteSpace(moduleInfo.SlashGroupName))
                 {
                     if (_moduleRegistry.TryGetMetadata(moduleInfo, out CommandMetadata? groupMetadata) &&
-                        !_commandStateStore.IsCommandOrParentDisabled(groupMetadata))
+                        !_commandStateStore.IsDisabled(groupMetadata))
                     {
                         enabledModules.Add(moduleInfo);
                         enabledKeys.Add((ApplicationCommandType.Slash, moduleInfo.SlashGroupName.ToLowerInvariant()));
@@ -473,7 +505,7 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
                 foreach (SlashCommandInfo slashCommandInfo in moduleInfo.SlashCommands)
                 {
                     if (!_moduleRegistry.TryGetMetadata(slashCommandInfo, out CommandMetadata? commandMetadata) ||
-                        _commandStateStore.IsCommandOrParentDisabled(commandMetadata))
+                        _commandStateStore.IsDisabled(commandMetadata))
                     {
                         continue;
                     }
@@ -485,7 +517,7 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
                 foreach (ContextCommandInfo contextCommandInfo in moduleInfo.ContextCommands)
                 {
                     if (!_moduleRegistry.TryGetMetadata(contextCommandInfo, out CommandMetadata? commandMetadata) ||
-                        _commandStateStore.IsCommandOrParentDisabled(commandMetadata))
+                        _commandStateStore.IsDisabled(commandMetadata))
                     {
                         continue;
                     }
@@ -686,76 +718,5 @@ internal class ModuleRepository<TContract> : IModuleRepository<TContract>, IPlug
     {
         return type is { IsNested: true, DeclaringType: not null } &&
                typeof(IInteractionModuleBase).IsAssignableFrom(type.DeclaringType);
-    }
-
-    /// <summary>
-    /// Determines whether the specified <paramref name="moduleInfo"/> belongs to the assembly named <paramref name="assemblyName"/>.
-    /// </summary>
-    /// <param name="moduleInfo">The Discord module metadata.</param>
-    /// <param name="assemblyName">The simple assembly name to match against.</param>
-    /// <returns><see langword="true"/> if the module's declaring type is in <paramref name="assemblyName"/>; otherwise, <see langword="false"/>.</returns>
-    private Boolean MatchesAssembly(ModuleInfo moduleInfo, String assemblyName)
-    {
-        return _moduleRegistry.TryGetModuleType(moduleInfo, out Type? moduleType) &&
-               String.Equals(moduleType.Assembly.GetName().Name, assemblyName, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// Finds the loaded standalone <see cref="IApplicationCommandInfo"/> matching the specified <paramref name="commandMetadata"/>.
-    /// </summary>
-    /// <param name="commandMetadata">The command metadata describing the assembly, type, and command name.</param>
-    /// <returns>The matching <see cref="IApplicationCommandInfo"/> if found; otherwise, <see langword="null"/>.</returns>
-    private IApplicationCommandInfo? FindCommandInfo(CommandMetadata commandMetadata)
-    {
-        foreach (ModuleInfo module in _interactionService.Modules)
-        {
-            if (module.IsSubModule || !MatchesAssembly(module, commandMetadata.AssemblyName))
-            {
-                continue;
-            }
-
-            if (commandMetadata.CommandType == CommandType.Slash && !module.IsSlashGroup)
-            {
-                ApplicationCommandType commandType = commandMetadata.CommandType switch
-                {
-                    CommandType.Slash => ApplicationCommandType.Slash,
-                    CommandType.User => ApplicationCommandType.User,
-                    CommandType.Message => ApplicationCommandType.Message,
-                    _ => throw new NotSupportedException(),
-                };
-
-                SlashCommandInfo? slashCommandInfo = module.SlashCommands
-                    .FirstOrDefault(command =>
-                        command.CommandType == commandType &&
-                        String.Equals(command.Name, commandMetadata.CommandName, StringComparison.OrdinalIgnoreCase));
-
-                if (slashCommandInfo is not null)
-                {
-                    return slashCommandInfo;
-                }
-            }
-            else if (commandMetadata.CommandType is CommandType.User or CommandType.Message)
-            {
-                ApplicationCommandType commandType = commandMetadata.CommandType switch
-                {
-                    CommandType.Slash => ApplicationCommandType.Slash,
-                    CommandType.User => ApplicationCommandType.User,
-                    CommandType.Message => ApplicationCommandType.Message,
-                    _ => throw new NotSupportedException(),
-                };
-
-                ContextCommandInfo? contextCommandInfo = module.ContextCommands
-                    .FirstOrDefault(command =>
-                        command.CommandType == commandType &&
-                        String.Equals(command.Name, commandMetadata.CommandName, StringComparison.OrdinalIgnoreCase));
-
-                if (contextCommandInfo is not null)
-                {
-                    return contextCommandInfo;
-                }
-            }
-        }
-
-        return null;
     }
 }

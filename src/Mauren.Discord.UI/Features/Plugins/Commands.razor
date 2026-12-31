@@ -1,5 +1,7 @@
 @using Mauren.Discord.Application.Abstractions.Messaging
+@using Mauren.Discord.Application.Abstractions.Modules
 @using Mauren.Discord.Application.Features.Plugins
+@using Mauren.Discord.UI.Features.Plugins.Components
 @using global::Discord
 @rendermode RenderMode.InteractiveServer
 @attribute [Route(Routes.Plugins.Commands)]
@@ -9,7 +11,7 @@
 
 <div class="vstack gap-2">
 
-    <TitleCard Title="Commands" Subtitle="View commands loaded from plugin modules" />
+    <TitleCard Title="Commands" Subtitle="View and manage commands loaded from plugin modules" />
 
     @if (!String.IsNullOrWhiteSpace(_successMessage))
     {
@@ -25,6 +27,22 @@
         </Alert>
     }
 
+    @if (_viewModel is not null && _viewModel.LocalCollisions.Count > 0)
+    {
+        <Alert Variant="danger">
+            <strong>Duplicate local command name(s) detected:</strong>
+            @String.Join(", ", _viewModel.LocalCollisions.Select(c => $"{c.CommandType}:/{c.CommandName}"))
+            — resolve these collisions before syncing to avoid Discord error <code>50035</code>.
+        </Alert>
+    }
+
+    @if (_viewModel is not null && _viewModel.CrossScopeDuplicateCount > 0)
+    {
+        <Alert Variant="warning">
+            <strong>@_viewModel.CrossScopeDuplicateCount</strong> command(s) are deployed both Globally and to the selected Guild, which causes duplicate entries in Discord.
+        </Alert>
+    }
+
     <PageCard Title="Loaded Commands">
 
         <Actions>
@@ -35,7 +53,11 @@
 
                     <label class="input-group-text" for="guild-select">Guild</label>
 
-                    <select id="guild-select" name="GuildId" class="form-select form-select-sm w-auto" @bind="GuildId">
+                    <select id="guild-select"
+                            name="GuildId"
+                            class="form-select form-select-sm w-auto"
+                            @bind="GuildId"
+                            @bind:after="LoadCommandsAsync">
 
                         <option value="">Global Sync</option>
 
@@ -46,7 +68,7 @@
 
                     </select>
 
-                    <button class="btn btn-outline-primary btn-sm" type="submit" title="Sync slash commands to Discord">Sync</button>
+                    <button class="btn btn-outline-primary btn-sm" type="submit" title="Sync enabled slash commands to Discord">Sync</button>
 
                 </div>
 
@@ -56,54 +78,87 @@
 
         <ChildContent>
 
-            <table class="table table-hover mb-0">
+            @if (_viewModel is null)
+            {
+                <p class="text-muted mb-0">Loading commands...</p>
+            }
+            else if (_viewModel.PluginGroups.Count == 0 && _viewModel.UntrackedCommands.Count == 0)
+            {
+                <p class="text-muted mb-0">No commands are currently loaded from plugins.</p>
+            }
+            else
+            {
+                <div class="vstack">
+                    @foreach (PluginCommandGroupViewModel group in _viewModel.PluginGroups)
+                    {
+                        <PluginCommandGroup Group="group"
+                                            SelectedGuildId="GuildId"
+                                            OnDeploy="DeployAsync"
+                                            OnUndeploy="UndeployAsync"
+                                            OnToggleDisable="ToggleDisableAsync"
+                                            OnRemediate="RemediateAsync" />
+                    }
 
-                <thead>
-
-                    <tr>
-
-                        <th scope="col">Name</th>
-
-                        <th scope="col">Module</th>
-
-                        <th scope="col">Version</th>
-
-                        <th scope="col">Actions</th>
-
-                    </tr>
-
-                </thead>
-
-                <tbody>
-
-                    <tr>
-
-                        <td colspan="4" class="text-muted">Command listing is not wired up yet.</td>
-
-                    </tr>
-
-                </tbody>
-
-            </table>
+                    @if (_viewModel.UntrackedCommands.Count > 0)
+                    {
+                        <PluginCommandGroup Group="@(new PluginCommandGroupViewModel { PluginId = "untracked", PluginName = "Untracked Modules", Commands = _viewModel.UntrackedCommands })"
+                                            SelectedGuildId="GuildId"
+                                            OnDeploy="DeployAsync"
+                                            OnUndeploy="UndeployAsync"
+                                            OnToggleDisable="ToggleDisableAsync"
+                                            OnRemediate="RemediateAsync" />
+                    }
+                </div>
+            }
 
         </ChildContent>
 
     </PageCard>
 
+    @if (_viewModel is not null)
+    {
+        <OrphanedCommandsCard Orphans="_viewModel.OrphanedRemoteCommands"
+                              OnDeleteOrphan="DeleteOrphanAsync" />
+    }
+
 </div>
 
 @code {
-    private List<GuildMetadataViewModel> _guilds = [];
+    /// <summary>
+    /// Connected guilds available for targeted guild command synchronization.
+    /// </summary>
+    private readonly List<GuildMetadataViewModel> _guilds = [];
+
+    /// <summary>
+    /// Correlated command management view model for the selected scope.
+    /// </summary>
+    private CommandManagementViewModel? _viewModel;
+
+    /// <summary>
+    /// Transient success banner message.
+    /// </summary>
     private String? _successMessage;
+
+    /// <summary>
+    /// Transient error banner message.
+    /// </summary>
     private String? _errorMessage;
 
+    /// <summary>
+    /// Gets or sets the selected Discord guild identifier, or <see langword="null"/> for global scope.
+    /// </summary>
     private UInt64? GuildId { get; set; }
 
+    /// <inheritdoc/>
     protected override async Task OnInitializedAsync()
     {
         await LoadGuildsAsync();
+        await LoadCommandsAsync();
     }
 
+    /// <summary>
+    /// Loads the connected Discord guilds for the scope selector.
+    /// </summary>
     private async Task LoadGuildsAsync()
     {
         _guilds.Clear();
@@ -125,31 +180,143 @@
         }
     }
 
+    /// <summary>
+    /// Loads the correlated local and remote command management view for <see cref="GuildId"/>.
+    /// </summary>
+    private async Task LoadCommandsAsync()
+    {
+        GetCommandManagementViewQuery query = new(GuildId);
+        Result<CommandManagementViewModel> result = await Dispatcher
+            .DispatchAsync<GetCommandManagementViewQuery, CommandManagementViewModel>(query);
+
+        if (result.Error is { } error)
+        {
+            _errorMessage = error;
+            return;
+        }
+
+        result.TryGetValue(out _viewModel);
+    }
+
+    /// <summary>
+    /// Bulk-synchronizes all enabled commands to the selected guild or globally.
+    /// </summary>
     private async Task SyncCommandsAsync()
+    {
+        await ExecuteActionAsync(
+            () => Dispatcher.DispatchAsync(new SyncPluginsCommand(GuildId)),
+            GuildId.HasValue
+                ? $"Successfully synchronized commands to guild {GuildId.Value}."
+                : "Successfully synchronized commands globally.");
+    }
+
+    /// <summary>
+    /// Deploys a single command to the selected guild or globally.
+    /// </summary>
+    /// <param name="item">The command item to deploy.</param>
+    private async Task DeployAsync(CommandItemViewModel item)
+    {
+        String name = ((ICommandRegistration)item.Registration).Name;
+        await ExecuteActionAsync(
+            () => Dispatcher.DispatchAsync(new DeployCommandCommand(item.Registration.Command, GuildId)),
+            GuildId.HasValue
+                ? $"Deployed '{name}' to guild {GuildId.Value}."
+                : $"Deployed '{name}' globally.");
+    }
+
+    /// <summary>
+    /// Undeploys a single command from the selected guild or globally.
+    /// </summary>
+    /// <param name="item">The command item to undeploy.</param>
+    private async Task UndeployAsync(CommandItemViewModel item)
+    {
+        String name = ((ICommandRegistration)item.Registration).Name;
+
+        await ExecuteActionAsync(
+            () => Dispatcher.DispatchAsync(new UndeployCommandCommand(item.Registration.Command, GuildId, DisableLocally: false)),
+            GuildId.HasValue
+                ? $"Undeployed '{name}' from guild {GuildId.Value}."
+                : $"Undeployed '{name}' globally.");
+    }
+
+    /// <summary>
+    /// Toggles the local disabled state of a command in <c>commands.json</c>.
+    /// </summary>
+    /// <param name="item">The command item whose local state should be toggled.</param>
+    private async Task ToggleDisableAsync(CommandItemViewModel item)
+    {
+        String key = CommandStateKey.For(item.Registration.Command);
+        Boolean nextDisabled = !item.IsDisabledLocally;
+        String name = ((ICommandRegistration)item.Registration).Name;
+
+        await ExecuteActionAsync(
+            () => Dispatcher.DispatchAsync(new SetCommandLocalStateCommand(key, nextDisabled, nextDisabled ? "Disabled from Admin UI" : null)),
+            nextDisabled
+                ? $"Disabled '{name}' locally."
+                : $"Enabled '{name}' locally.");
+    }
+
+    /// <summary>
+    /// Resolves a cross-scope duplicate for the specified command item.
+    /// </summary>
+    /// <param name="args">The command item and remediation action.</param>
+    private async Task RemediateAsync((CommandItemViewModel Item, ScopeRemediationAction Action) args)
+    {
+        if (!GuildId.HasValue)
+        {
+            return;
+        }
+
+        String name = ((ICommandRegistration)args.Item.Registration).Name;
+        await ExecuteActionAsync(
+            () => Dispatcher.DispatchAsync(new RemediateCommandScopeCommand(args.Item.Registration.Command, GuildId.Value, args.Action)),
+            $"Resolved cross-scope duplicate for '{name}'.");
+    }
+
+    /// <summary>
+    /// Deletes an orphaned remote command from Discord REST.
+    /// </summary>
+    /// <param name="orphan">The orphaned remote command registration to delete.</param>
+    private async Task DeleteOrphanAsync(RemoteCommandRegistration orphan)
+    {
+        CommandMetadata metadata = orphan.Type switch
+        {
+            CommandType.Slash => new SlashCommandMetadata(String.Empty, orphan.Name),
+            CommandType.User => new UserCommandMetadata(String.Empty, orphan.Name),
+            CommandType.Message => new MessageCommandMetadata(String.Empty, orphan.Name),
+            _ => throw new NotSupportedException($"Unsupported command type '{orphan.Type}'."),
+        };
+
+        await ExecuteActionAsync(
+            () => Dispatcher.DispatchAsync(new UndeployCommandCommand(metadata, orphan.GuildId, DisableLocally: false)),
+            $"Deleted orphaned remote command '{orphan.Name}'.");
+    }
+
+    /// <summary>
+    /// Executes a command dispatch, surfaces any error or success banner, and refreshes the command view.
+    /// </summary>
+    /// <param name="action">The dispatch operation returning a <see cref="Result"/>.</param>
+    /// <param name="successMessage">The success message to display when the action succeeds.</param>
+    private async Task ExecuteActionAsync(Func<ValueTask<Result>> action, String successMessage)
     {
         _successMessage = null;
         _errorMessage = null;
 
         try
         {
-            SyncPluginsCommand command = new(GuildId);
-            Result result = await Dispatcher.DispatchAsync(command);
-
+            Result result = await action();
             if (result.Error is { } error)
             {
                 _errorMessage = error;
                 return;
             }
 
-            _successMessage = GuildId.HasValue switch
-            {
-                true => $"Successfully synchronized commands to guild {GuildId.Value}.",
-                false => "Successfully synchronized commands globally.",
-            };
+            _successMessage = successMessage;
+            await LoadCommandsAsync();
         }
         catch (Exception exception)
         {
-            _errorMessage = $"Sync failed: {exception.Message}";
+            _errorMessage = exception.Message;
         }
     }
 }

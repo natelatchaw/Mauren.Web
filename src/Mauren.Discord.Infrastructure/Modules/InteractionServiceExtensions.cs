@@ -4,7 +4,9 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using System;
+using Discord;
 using Discord.Interactions;
+using Mauren.Discord.Application.Abstractions.Modules;
 
 namespace Mauren.Discord.Infrastructure.Modules;
 
@@ -218,5 +220,92 @@ internal static class InteractionServiceExtensions
         return guildId.HasValue
             ? interactionService.AddCommandsToGuildAsync(guildId.Value, deleteMissing, [.. commands.OfType<ICommandInfo>()])
             : interactionService.AddCommandsGloballyAsync(deleteMissing, [.. commands]);
+    }
+
+    /// <summary>
+    /// Finds the loaded top-level slash-group <see cref="ModuleInfo"/> matching <paramref name="commandMetadata"/>.
+    /// </summary>
+    /// <param name="interactionService">The interaction service containing loaded modules.</param>
+    /// <param name="moduleRegistry">The module registry tracking declaring assembly types.</param>
+    /// <param name="commandMetadata">The metadata identifying the assembly and slash group name.</param>
+    /// <returns>The matching <see cref="ModuleInfo"/> if found; otherwise, <see langword="null"/>.</returns>
+    internal static ModuleInfo? FindModule(
+        this InteractionService interactionService,
+        IModuleRegistry moduleRegistry,
+        CommandMetadata commandMetadata)
+    {
+        return commandMetadata switch
+        {
+            SlashGroupMetadata => interactionService.Modules
+                .Where(module => !module.IsSubModule && module.IsSlashGroup)
+                .Where(module => MatchesAssembly(moduleRegistry, module, commandMetadata.AssemblyName))
+                .FirstOrDefault(module =>
+                    String.Equals(module.SlashGroupName, commandMetadata.Name, StringComparison.OrdinalIgnoreCase)),
+
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Finds the loaded standalone <see cref="IApplicationCommandInfo"/> matching <paramref name="commandMetadata"/>.
+    /// </summary>
+    /// <param name="interactionService">The interaction service containing loaded modules.</param>
+    /// <param name="moduleRegistry">The module registry tracking declaring assembly types.</param>
+    /// <param name="commandMetadata">The command metadata describing the assembly, type, and command name.</param>
+    /// <returns>The matching <see cref="IApplicationCommandInfo"/> if found; otherwise, <see langword="null"/>.</returns>
+    internal static IApplicationCommandInfo? FindCommand(
+        this InteractionService interactionService,
+        IModuleRegistry moduleRegistry,
+        CommandMetadata commandMetadata)
+    {
+        ApplicationCommandType commandType = commandMetadata.Type.AsApplicationCommandType();
+
+        foreach (ModuleInfo module in interactionService.Modules)
+        {
+            if (module.IsSubModule || !MatchesAssembly(moduleRegistry, module, commandMetadata.AssemblyName))
+            {
+                continue;
+            }
+
+            IApplicationCommandInfo? commandInfo = commandMetadata switch
+            {
+                SlashCommandMetadata when !module.IsSlashGroup => module.SlashCommands
+                    .Where(command => command.CommandType == commandType)
+                    .FirstOrDefault(command =>
+                        String.Equals(command.Name, commandMetadata.Name, StringComparison.OrdinalIgnoreCase)),
+
+                SlashCommandMetadata => module.SlashCommands
+                    .Where(command => command.IgnoreGroupNames && command.CommandType == commandType)
+                    .FirstOrDefault(command =>
+                        String.Equals(command.Name, commandMetadata.Name, StringComparison.OrdinalIgnoreCase)),
+
+                UserCommandMetadata or MessageCommandMetadata => module.ContextCommands
+                    .Where(command => command.CommandType == commandType)
+                    .FirstOrDefault(command =>
+                        String.Equals(command.Name, commandMetadata.Name, StringComparison.OrdinalIgnoreCase)),
+
+                _ => null,
+            };
+
+            if (commandInfo is not null)
+            {
+                return commandInfo;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Determines whether the specified <paramref name="moduleInfo"/> belongs to the assembly named <paramref name="assemblyName"/>.
+    /// </summary>
+    /// <param name="moduleRegistry">The module registry tracking declaring assembly types.</param>
+    /// <param name="moduleInfo">The Discord module metadata.</param>
+    /// <param name="assemblyName">The simple assembly name to match against.</param>
+    /// <returns><see langword="true"/> if the module's declaring type is in <paramref name="assemblyName"/>; otherwise, <see langword="false"/>.</returns>
+    private static Boolean MatchesAssembly(IModuleRegistry moduleRegistry, ModuleInfo moduleInfo, String assemblyName)
+    {
+        return moduleRegistry.TryGetModuleType(moduleInfo, out Type? moduleType) &&
+               String.Equals(moduleType.Assembly.GetName().Name, assemblyName, StringComparison.OrdinalIgnoreCase);
     }
 }

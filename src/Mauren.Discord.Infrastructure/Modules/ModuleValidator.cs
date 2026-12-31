@@ -57,10 +57,10 @@ internal sealed class ModuleValidator : IModuleValidator
     }
 
     /// <inheritdoc/>
-    public Task<IReadOnlyList<LoadedCommandMetadata>> GetLoadedCommandsAsync(CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<LocalCommandRegistration>> GetLoadedCommandsAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        IReadOnlyList<LoadedCommandMetadata> commands = ProjectTopLevelCommands();
+        IReadOnlyList<LocalCommandRegistration> commands = ProjectTopLevelCommands();
         return Task.FromResult(commands);
     }
 
@@ -68,7 +68,7 @@ internal sealed class ModuleValidator : IModuleValidator
     public Task<IReadOnlyList<CommandConflict>> ValidateCommandsAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        IReadOnlyList<LoadedCommandMetadata> commands = ProjectTopLevelCommands();
+        IReadOnlyList<LocalCommandRegistration> commands = ProjectTopLevelCommands();
         IReadOnlyList<CommandConflict> conflicts = FindConflicts(commands);
         return Task.FromResult(conflicts);
     }
@@ -90,17 +90,17 @@ internal sealed class ModuleValidator : IModuleValidator
             }
 
             // Get all top-level commands
-            IReadOnlyList<LoadedCommandMetadata> commands = ProjectTopLevelCommands();
+            IReadOnlyList<LocalCommandRegistration> commands = ProjectTopLevelCommands();
 
-            IEnumerable<LoadedCommandMetadata> untrackedCommands = commands.Where(command => !command.IsTrackedByHost);
+            IEnumerable<LocalCommandRegistration> untrackedCommands = commands.Where(command => !command.IsTrackedByHost);
             // Iterate over untracked commands
-            foreach (LoadedCommandMetadata untrackedCommand in untrackedCommands)
+            foreach (LocalCommandRegistration untrackedCommand in untrackedCommands)
             {
                 if (_logger.IsEnabled(LogLevel.Warning))
                 {
                     _logger.Log(LogLevel.Warning,
                         "Command '{CommandName}' ({CommandType}) in module '{ModuleName}' is not tracked.",
-                        untrackedCommand.Name, untrackedCommand.CommandType, untrackedCommand.ModuleName);
+                        untrackedCommand.Command.Name, untrackedCommand.Command.Type, untrackedCommand.ModuleName);
                 }
             }
 
@@ -109,7 +109,7 @@ internal sealed class ModuleValidator : IModuleValidator
             foreach (CommandConflict conflict in conflicts)
             {
                 IEnumerable<String> summaries = conflict.Sources.Select(source =>
-                    $"{source.ModuleName} (Assembly={source.AssemblyName}, PluginId={source.PluginId ?? "Untracked"})");
+                    $"{source.ModuleName} (Assembly={source.Command.AssemblyName}, PluginId={source.PluginId ?? "Untracked"})");
                 String summary = String.Join(", ", summaries);
 
                 if (_logger.IsEnabled(LogLevel.Error))
@@ -140,10 +140,10 @@ internal sealed class ModuleValidator : IModuleValidator
     /// <summary>
     /// Projects all top-level Discord application commands from <see cref="InteractionService.Modules"/>.
     /// </summary>
-    /// <returns>A read-only list of projected top-level command metadata.</returns>
-    private IReadOnlyList<LoadedCommandMetadata> ProjectTopLevelCommands()
+    /// <returns>A read-only list of projected top-level local command registrations.</returns>
+    private IReadOnlyList<LocalCommandRegistration> ProjectTopLevelCommands()
     {
-        List<LoadedCommandMetadata> results = [];
+        List<LocalCommandRegistration> results = [];
         foreach (ModuleInfo module in _interactionService.Modules)
         {
             // Skip submodules
@@ -162,17 +162,14 @@ internal sealed class ModuleValidator : IModuleValidator
             if (module.IsSlashGroup &&
                 !String.IsNullOrWhiteSpace(module.SlashGroupName))
             {
-                LoadedCommandMetadata commandMetadata = new()
+                LocalCommandRegistration registration = new()
                 {
-                    Name = module.SlashGroupName,
-                    CommandType = CommandType.Slash,
-                    GroupName = module.Name,
+                    Command = new SlashGroupMetadata(assemblyName, module.SlashGroupName),
                     ModuleName = module.Name,
-                    AssemblyName = assemblyName,
                     PluginId = pluginId,
                     IsTrackedByHost = isTracked,
                 };
-                results.Add(commandMetadata);
+                results.Add(registration);
             }
 
             // Iterate over the module's slash commands
@@ -185,42 +182,34 @@ internal sealed class ModuleValidator : IModuleValidator
                     continue;
                 }
 
-                LoadedCommandMetadata loadedCommandMetadata = new()
+                LocalCommandRegistration registration = new()
                 {
-                    Name = slashCommandInfo.Name,
-                    CommandType = CommandType.Slash,
-                    GroupName = null,
+                    Command = new SlashCommandMetadata(assemblyName, slashCommandInfo.Name),
                     ModuleName = module.Name,
-                    AssemblyName = assemblyName,
                     PluginId = pluginId,
                     IsTrackedByHost = isTracked,
                 };
-                results.Add(loadedCommandMetadata);
+                results.Add(registration);
             }
 
             // Iterate over the module's context commands
             foreach (ContextCommandInfo contextCommandInfo in module.ContextCommands)
             {
-                CommandType commandType = contextCommandInfo.CommandType switch
+                CommandMetadata commandMetadata = contextCommandInfo.CommandType.AsCommandType() switch
                 {
-                    ApplicationCommandType.User => CommandType.User,
-                    ApplicationCommandType.Message => CommandType.Message,
-                    ApplicationCommandType.Slash => CommandType.Slash,
-
+                    CommandType.User => new UserCommandMetadata(assemblyName, contextCommandInfo.Name),
+                    CommandType.Message => new MessageCommandMetadata(assemblyName, contextCommandInfo.Name),
                     _ => throw new NotSupportedException($"{contextCommandInfo.CommandType} is not supported"),
                 };
 
-                LoadedCommandMetadata loadedCommandMetadata = new()
+                LocalCommandRegistration registration = new()
                 {
-                    Name = contextCommandInfo.Name,
-                    CommandType = commandType,
-                    GroupName = null,
+                    Command = commandMetadata,
                     ModuleName = module.Name,
-                    AssemblyName = assemblyName,
                     PluginId = pluginId,
                     IsTrackedByHost = isTracked,
                 };
-                results.Add(loadedCommandMetadata);
+                results.Add(registration);
             }
         }
 
@@ -232,22 +221,22 @@ internal sealed class ModuleValidator : IModuleValidator
     /// </summary>
     /// <param name="commands">The projected top-level commands to inspect.</param>
     /// <returns>A read-only list of detected <see cref="CommandConflict"/> instances.</returns>
-    private static IReadOnlyList<CommandConflict> FindConflicts(IReadOnlyList<LoadedCommandMetadata> commands)
+    private static IReadOnlyList<CommandConflict> FindConflicts(IReadOnlyList<LocalCommandRegistration> commands)
     {
         List<CommandConflict> conflicts = [];
 
         // Group commands that have the same identifiers
-        IEnumerable<IGrouping<CommandIdentifier, LoadedCommandMetadata>> groups = commands
+        IEnumerable<IGrouping<CommandIdentifier, LocalCommandRegistration>> groups = commands
             // Group commands by command name and command type
-            .GroupBy(command => new CommandIdentifier(command.CommandType, command.Name.ToUpperInvariant()))
+            .GroupBy(registration => new CommandIdentifier(registration.Command.Type, registration.Command.Name.ToUpperInvariant()))
             // Filter to groups that have more than one entry (conflicting entries)
             .Where(group => group.Count() > 1);
 
         // Iterate over conflict groups
-        foreach (IGrouping<CommandIdentifier, LoadedCommandMetadata> group in groups)
+        foreach (IGrouping<CommandIdentifier, LocalCommandRegistration> group in groups)
         {
-            // Create a snapshot of the conflicting command metadata items
-            List<LoadedCommandMetadata> sources = [.. group];
+            // Create a snapshot of the conflicting command registration items
+            List<LocalCommandRegistration> sources = [.. group];
 
             // Initialize a command conflict instance
             CommandConflict conflict = new()

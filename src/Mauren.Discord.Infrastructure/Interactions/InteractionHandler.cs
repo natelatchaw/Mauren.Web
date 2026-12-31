@@ -110,7 +110,7 @@ internal class InteractionHandler : BackgroundService
         ModuleInfo moduleInfo = slashCommandInfo.Module;
 
         if (_moduleRegistry.TryGetMetadata(slashCommandInfo, out CommandMetadata? commandMetadata) &&
-            _commandStateStore.IsCommandOrParentDisabled(commandMetadata))
+            _commandStateStore.IsDisabled(commandMetadata))
         {
             await socketSlashCommand
                 .RespondAsync("This command is currently disabled.", ephemeral: true)
@@ -182,6 +182,11 @@ internal class InteractionHandler : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Executes the matching autocomplete handler using its owning module's service provider.
+    /// </summary>
+    /// <param name="socketAutocompleteInteraction">The incoming autocomplete interaction.</param>
+    /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
     private async Task OnAutoCompleteExecuted(SocketAutocompleteInteraction socketAutocompleteInteraction)
     {
         ModuleInfo? moduleInfo = _interactionService

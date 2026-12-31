@@ -1,6 +1,7 @@
 using System.Threading.Tasks;
 using System.Threading;
 using System;
+using System.Collections.Generic;
 using Mauren.Discord.Core;
 using Mauren.Extensions.Plugins;
 
@@ -46,12 +47,14 @@ public interface IModuleRepository
     /// </summary>
     /// <param name="commandMetadata">The metadata identifying the command to undeploy.</param>
     /// <param name="guildId">The target guild identifier, or <see langword="null"/> for global scope.</param>
-    /// <param name="remoteCommandId">An optional Discord Snowflake command identifier to match directly.</param>
     /// <param name="disableLocally">Whether to mark the command as disabled locally after deletion.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>A <see cref="Task"/> representing the asynchronous undeployment operation.</returns>
-    Task UndeployCommandAsync(CommandMetadata commandMetadata, UInt64? guildId = null, UInt64? remoteCommandId = null,
-        Boolean disableLocally = false, CancellationToken cancellationToken = default);
+    Task UndeployCommandAsync(CommandMetadata commandMetadata, UInt64? guildId = null, Boolean disableLocally = false,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RemoteCommandRegistration>> GetRemoteCommandsAsync(UInt64? guildId = null,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>

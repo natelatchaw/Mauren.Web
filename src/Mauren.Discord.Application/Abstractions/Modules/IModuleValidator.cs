@@ -11,11 +11,11 @@ namespace Mauren.Discord.Application.Abstractions.Modules;
 public interface IModuleValidator
 {
     /// <summary>
-    /// Retrieves metadata for all top-level Discord application commands currently loaded in the interaction service.
+    /// Retrieves local registrations for all top-level Discord application commands currently loaded in the interaction service.
     /// </summary>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>A read-only list of loaded command metadata.</returns>
-    Task<IReadOnlyList<LoadedCommandMetadata>> GetLoadedCommandsAsync(CancellationToken cancellationToken = default);
+    /// <returns>A read-only list of local command registrations.</returns>
+    Task<IReadOnlyList<LocalCommandRegistration>> GetLoadedCommandsAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Validates all loaded top-level commands for duplicate <c>(CommandType, Name)</c> collisions prior to Discord REST sync.

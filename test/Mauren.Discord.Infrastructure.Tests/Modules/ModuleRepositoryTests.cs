@@ -80,8 +80,8 @@ public sealed class ModuleRepositoryTests : IDisposable
 
         Assert.True(_moduleRegistry.ContainsPlugin("plugin-a"));
         Assert.False(_moduleRegistry.ContainsPlugin("plugin-b"));
-        IReadOnlyList<LoadedCommandMetadata> commands = await _moduleValidator.GetLoadedCommandsAsync();
-        LoadedCommandMetadata remaining = Assert.Single(commands);
+        IReadOnlyList<LocalCommandRegistration> commands = await _moduleValidator.GetLoadedCommandsAsync();
+        LocalCommandRegistration remaining = Assert.Single(commands);
         Assert.Equal("plugin-a", remaining.PluginId);
     }
 
@@ -159,10 +159,10 @@ public sealed class ModuleRepositoryTests : IDisposable
     {
         await _interactionService.AddModuleAsync<PingModuleA>(_emptyProvider);
 
-        IReadOnlyList<LoadedCommandMetadata> commands = await _moduleValidator.GetLoadedCommandsAsync();
+        IReadOnlyList<LocalCommandRegistration> commands = await _moduleValidator.GetLoadedCommandsAsync();
 
-        LoadedCommandMetadata command = Assert.Single(commands);
-        Assert.Equal("ping", command.Name);
+        LocalCommandRegistration command = Assert.Single(commands);
+        Assert.Equal("ping", command.Command.Name);
         Assert.False(command.IsTrackedByHost);
         Assert.Null(command.PluginId);
     }
@@ -603,7 +603,7 @@ public sealed class ModuleRepositoryTests : IDisposable
         public Boolean IsDisabled(String key) => false;
 
         /// <inheritdoc/>
-        public Boolean IsCommandOrParentDisabled(CommandMetadata commandMetadata) => false;
+        public Boolean IsDisabled(CommandMetadata commandMetadata) => false;
 
         /// <inheritdoc/>
         public CommandOverrideEntry? GetOverride(String key) => null;

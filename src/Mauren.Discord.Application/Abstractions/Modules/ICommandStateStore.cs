@@ -23,7 +23,7 @@ public interface ICommandStateStore
     /// </summary>
     /// <param name="commandMetadata">The command metadata to evaluate.</param>
     /// <returns><see langword="true"/> if the command or its parent group is disabled; otherwise, <see langword="false"/>.</returns>
-    Boolean IsCommandOrParentDisabled(CommandMetadata commandMetadata);
+    Boolean IsDisabled(CommandMetadata commandMetadata);
 
     /// <summary>
     /// Retrieves the persisted <see cref="CommandOverrideEntry"/> for <paramref name="key"/>, if any.

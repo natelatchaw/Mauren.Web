@@ -246,10 +246,10 @@ Because plugins run in collectible `AssemblyLoadContext` instances and can be ho
 | **Slash Commands** | `[SlashCommand("name", "description")]` | **Yes** | Routed via `DiscordSocketClient.SlashCommandExecuted`. Supports `[Group("name", "description")]`, `[Summary(...)]`, enums, optional parameters, and Discord.Net preconditions. |
 | **Modal Submissions** | `[ModalInteraction("custom_id")]` | **Yes** | Routed via `DiscordSocketClient.ModalSubmitted`. **CRITICAL:** The host matches `ModalCommandInfo.Name == socketModal.Data.CustomId` using **exact string equality**—wildcard patterns (such as `"my_modal:*"`) are **NOT** matched! Use fixed, exact `CustomId` strings. |
 | **Buttons / Select Menus** | `[ComponentInteraction(...)]` | **No** | Not subscribed in the host's `InteractionHandler`. See workaround below. |
-| **Autocomplete** | `[AutocompleteCommand(...)]` | **No** | Not subscribed in the host's `InteractionHandler`. See workaround below. |
+| **Autocomplete** | `[AutocompleteCommand(...)]`, `[Autocomplete(typeof(...))]` | **Yes** | Routed via `DiscordSocketClient.AutocompleteExecuted` (checks both `[AutocompleteCommand]` and slash-command parameter `IAutocompleteHandler` attributes). |
 | **User / Message Context Commands** | `[UserCommand(...)]`, `[MessageCommand(...)]` | **No** | Not subscribed in the host's `InteractionHandler`. See workaround below. |
 
-> **Workaround for Unrouted Interactions:** Because `DiscordSocketClient` and `InteractionService` are injectable singletons, a plugin needing buttons, select menus, or autocomplete can subscribe to `_socketClient.ButtonExecuted`, `_socketClient.SelectMenuExecuted`, or `_socketClient.AutocompleteExecuted` inside a plugin `BackgroundService` (and **MUST** unsubscribe when `stoppingToken` cancels or in `StopAsync`). Filter incoming `CustomId` / command names by a plugin-unique prefix so you do not interfere with other plugins.
+> **Workaround for Unrouted Interactions:** Because `DiscordSocketClient` and `InteractionService` are injectable singletons, a plugin needing buttons, select menus, or context commands can subscribe to `_socketClient.ButtonExecuted`, `_socketClient.SelectMenuExecuted`, `_socketClient.UserCommandExecuted`, or `_socketClient.MessageCommandExecuted` inside a plugin `BackgroundService` (and **MUST** unsubscribe when `stoppingToken` cancels or in `StopAsync`). Filter incoming `CustomId` / command names by a plugin-unique prefix so you do not interfere with other plugins.
 
 ### 6.3 Discord Client Configuration & Gateway Intents
 
@@ -261,7 +261,7 @@ The host initializes `DiscordSocketClient` with:
 
 - **Automatic Error Embeds:** Failed `IResult`s or unhandled exceptions producing an `InteractionCommandError` are caught by the host's `InteractionHandler`, which sends a user-facing error embed via `RespondAsync` (if unresponded) or `FollowupAsync` (if already deferred/responded).
 - **3-Second Discord Ack Window:** Call `await DeferAsync();` early for any work exceeding ~2 seconds, then reply with `await FollowupAsync(...);`.
-- **Command Syncing:** The host does **not** auto-register slash commands on startup. After uploading a plugin, an administrator clicks **Sync** (Global or per-Guild, `deleteMissing: true`) in **Plugins -> Commands** (`/discord/plugins/commands`). Follow Discord's slash-command naming rules (lowercase, 1–32 chars, `^[-_\p{L}\p{N}\p{sc=Deva}\p{sc=Thai}]{1,32}$`).
+- **Command Syncing:** The host does **not** auto-register slash commands on startup. After uploading a plugin, an administrator can **Sync** all locally enabled commands (Global or per-Guild) or individually **Deploy / Redeploy / Undeploy / Disable** commands in **Plugins -> Commands** (`/admin/plugins/commands`). Pre-flight duplicate validation runs before calling Discord REST. Follow Discord's slash-command naming rules (lowercase, 1–32 chars, `^[-_\p{L}\p{N}\p{sc=Deva}\p{sc=Thai}]{1,32}$`).
 
 ---
 

@@ -3,8 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Discord;
 using Discord.Interactions;
-using Mauren.Discord.Core;
-using Mauren.Discord.Infrastructure.Interactions;
+using Mauren.Discord.Application.Abstractions.Modules;
 
 namespace Mauren.Discord.Infrastructure.Modules;
 
@@ -16,6 +15,31 @@ internal static class ModuleRegistryExtensions
     extension(IModuleRegistry moduleRegistry)
     {
         /// <summary>
+        /// Attempts to resolve the declaring <see cref="Assembly"/> for <paramref name="moduleInfo"/>,
+        /// walking <see cref="ModuleInfo.Parent"/> if the module is a nested submodule.
+        /// </summary>
+        /// <param name="moduleInfo">The Discord interaction module.</param>
+        /// <param name="assembly">When this method returns <see langword="true"/>, contains the declaring assembly.</param>
+        /// <returns><see langword="true"/> if the declaring assembly was resolved; otherwise, <see langword="false"/>.</returns>
+        public Boolean TryGetAssembly(ModuleInfo moduleInfo, [NotNullWhen(true)] out Assembly? assembly)
+        {
+            ModuleInfo? currentModuleInfo = moduleInfo;
+            while (currentModuleInfo is not null)
+            {
+                if (moduleRegistry.TryGetModuleType(currentModuleInfo, out Type? moduleType))
+                {
+                    assembly = moduleType.Assembly;
+                    return true;
+                }
+
+                currentModuleInfo = currentModuleInfo.Parent;
+            }
+
+            assembly = null;
+            return false;
+        }
+
+        /// <summary>
         /// Attempts to build <see cref="CommandMetadata"/> for a slash-group <see cref="ModuleInfo"/>.
         /// </summary>
         /// <param name="moduleInfo">The Discord interaction module.</param>
@@ -24,25 +48,27 @@ internal static class ModuleRegistryExtensions
         public Boolean TryGetMetadata(ModuleInfo moduleInfo,
             [NotNullWhen(true)] out CommandMetadata? commandMetadata)
         {
-            if (!moduleRegistry.TryGetModuleType(moduleInfo, out Type? moduleType) ||
-                moduleType.Assembly.GetName().Name is not { } assemblyName)
+            // Validate ModuleInfo is registered via a valid Assembly
+            if (!moduleRegistry.TryGetAssembly(moduleInfo, out Assembly? assembly) ||
+                assembly.GetName() is not { } assemblyName ||
+                String.IsNullOrWhiteSpace(assemblyName.Name))
             {
                 commandMetadata = null;
                 return false;
             }
 
-            if (moduleInfo.IsSlashGroup && !String.IsNullOrWhiteSpace(moduleInfo.SlashGroupName))
+            // Validate ModuleInfo is a SlashGroup with a valid name
+            if (!moduleInfo.IsSlashGroup ||
+                String.IsNullOrWhiteSpace(moduleInfo.SlashGroupName))
             {
-                commandMetadata = new CommandMetadata(
-                    AssemblyName: assemblyName,
-                    CommandType: CommandType.Slash,
-                    CommandName: moduleInfo.SlashGroupName,
-                    SubCommandName: null);
-                return true;
+                commandMetadata = null;
+                return false;
             }
 
-            commandMetadata = null;
-            return false;
+            commandMetadata = new SlashGroupMetadata(
+                AssemblyName: assemblyName.Name,
+                Name: moduleInfo.SlashGroupName);
+            return true;
         }
 
         /// <summary>
@@ -55,29 +81,33 @@ internal static class ModuleRegistryExtensions
             [NotNullWhen(true)] out CommandMetadata? commandMetadata)
         {
             ModuleInfo moduleInfo = slashCommandInfo.Module;
-            if (!moduleRegistry.TryGetModuleType(moduleInfo, out Type? moduleType) ||
-                moduleType.Assembly.GetName().Name is not { } assemblyName)
+
+            // Validate ModuleInfo is registered via a valid Assembly
+            if (!moduleRegistry.TryGetAssembly(moduleInfo, out Assembly? assembly) ||
+                assembly.GetName() is not { } assemblyName ||
+                String.IsNullOrWhiteSpace(assemblyName.Name))
             {
                 commandMetadata = null;
                 return false;
             }
 
-            CommandType commandType = slashCommandInfo.CommandType switch
+            // If the SlashCommandInfo is a grouped command
+            if (moduleInfo.IsSlashGroup &&
+                !slashCommandInfo.IgnoreGroupNames &&
+                !String.IsNullOrWhiteSpace(moduleInfo.SlashGroupName))
             {
-                ApplicationCommandType.Slash => CommandType.Slash,
-                ApplicationCommandType.User => CommandType.User,
-                ApplicationCommandType.Message => CommandType.Message,
-                _ => throw new NotSupportedException(),
-            };
-            Boolean isCommandGroup = moduleInfo.IsSlashGroup && !String.IsNullOrWhiteSpace(moduleInfo.SlashGroupName);
-            String commandName = isCommandGroup ? moduleInfo.SlashGroupName : slashCommandInfo.Name;
-            String? subCommandName = isCommandGroup ? slashCommandInfo.Name : null;
-
-            commandMetadata = new CommandMetadata(
-                AssemblyName: assemblyName,
-                CommandType: commandType,
-                CommandName: commandName,
-                SubCommandName: subCommandName);
+                commandMetadata = new SlashSubCommandMetadata(
+                    AssemblyName: assemblyName.Name,
+                    GroupName: moduleInfo.SlashGroupName,
+                    Name: slashCommandInfo.Name);
+            }
+            // If the SlashCommandInfo is a standalone command
+            else
+            {
+                commandMetadata = new SlashCommandMetadata(
+                    AssemblyName: assemblyName.Name,
+                    Name: slashCommandInfo.Name);
+            }
 
             return true;
         }
@@ -92,28 +122,26 @@ internal static class ModuleRegistryExtensions
             [NotNullWhen(true)] out CommandMetadata? commandMetadata)
         {
             ModuleInfo moduleInfo = contextCommandInfo.Module;
-            if (!moduleRegistry.TryGetModuleType(moduleInfo, out Type? moduleType) ||
-                moduleType.Assembly.GetName().Name is not { } assemblyName)
+            if (!moduleRegistry.TryGetAssembly(moduleInfo, out Assembly? assembly) ||
+                assembly.GetName() is not { } assemblyName ||
+                String.IsNullOrWhiteSpace(assemblyName.Name))
             {
                 commandMetadata = null;
                 return false;
             }
 
-            CommandType commandType = contextCommandInfo.CommandType switch
+            commandMetadata = contextCommandInfo.CommandType switch
             {
-                ApplicationCommandType.Slash => CommandType.Slash,
-                ApplicationCommandType.User => CommandType.User,
-                ApplicationCommandType.Message => CommandType.Message,
-                _ => throw new NotSupportedException(),
-            };
-            String commandName = contextCommandInfo.Name;
-            String? subCommandName = null;
+                ApplicationCommandType.User => new UserCommandMetadata(
+                    AssemblyName: assemblyName.Name,
+                    Name: contextCommandInfo.Name),
 
-            commandMetadata = new CommandMetadata(
-                AssemblyName: assemblyName,
-                CommandType: commandType,
-                CommandName: commandName,
-                SubCommandName: subCommandName);
+                ApplicationCommandType.Message => new MessageCommandMetadata(
+                    AssemblyName: assemblyName.Name,
+                    Name: contextCommandInfo.Name),
+
+                _ => throw new NotSupportedException($"Command type {contextCommandInfo.CommandType} is not supported."),
+            };
 
             return true;
         }

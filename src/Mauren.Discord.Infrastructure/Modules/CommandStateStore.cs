@@ -35,29 +35,15 @@ internal sealed class CommandStateStore : ICommandStateStore
     }
 
     /// <inheritdoc/>
-    Boolean ICommandStateStore.IsCommandOrParentDisabled(CommandMetadata commandMetadata)
+    Boolean ICommandStateStore.IsDisabled(CommandMetadata commandMetadata) => commandMetadata switch
     {
-        String commandKey = CommandStateKey
-            .ForCommand(commandMetadata);
-        if ((this as ICommandStateStore).IsDisabled(commandKey))
-        {
-            return true;
-        }
+        SlashSubCommandMetadata subCommandMetadata =>
+            (this as ICommandStateStore).IsDisabled(CommandStateKey.For(subCommandMetadata)) ||
+            (this as ICommandStateStore).IsDisabled(CommandStateKey.For(subCommandMetadata.ParentGroup)),
 
-        if (String.IsNullOrWhiteSpace(commandMetadata.SubCommandName))
-        {
-            return false;
-        }
-
-        String subcommandKey = CommandStateKey
-            .ForSubcommand(commandMetadata);
-        if ((this as ICommandStateStore).IsDisabled(subcommandKey))
-        {
-            return true;
-        }
-
-        return false;
-    }
+        { } altCommandMetadata =>
+            (this as ICommandStateStore).IsDisabled(CommandStateKey.For(altCommandMetadata)),
+    };
 
     /// <inheritdoc/>
     CommandOverrideEntry? ICommandStateStore.GetOverride(String key)

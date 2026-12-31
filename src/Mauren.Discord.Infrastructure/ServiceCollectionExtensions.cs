@@ -3,12 +3,13 @@ using Discord.Commands;
 using Discord.Interactions;
 using Discord.Net;
 using Discord.WebSocket;
+using Mauren.Discord.Application.Abstractions.Modules;
 using Mauren.Discord.Application.Abstractions.Plugins;
 using Mauren.Discord.Application.Abstractions;
-using Mauren.Discord.Application.Abstractions.Modules;
 using Mauren.Discord.Application.Features.Configuration;
 using Mauren.Discord.Core;
 using Mauren.Discord.Infrastructure.DependencyInjection;
+using Mauren.Discord.Infrastructure.Modules;
 using Mauren.Discord.Infrastructure.Plugins;
 using Mauren.Discord.Infrastructure;
 using Microsoft.Extensions.Configuration;
@@ -44,7 +45,7 @@ public static class DiscordCoreServiceCollectionExtensions
         // Add the options provider service for command management
         services.AddOptionsProvider<CommandManagementOptions>(configuration, "commands.json");
         // Add the command state store service
-        services.AddSingleton<ICommandStateStore, ICommandStateStore>();
+        services.AddSingleton<ICommandStateStore, CommandStateStore>();
 
         // Add the manifest parser
         services.AddSingleton<IManifestParser, JsonManifestParser>();
