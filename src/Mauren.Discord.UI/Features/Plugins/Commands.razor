@@ -96,6 +96,7 @@
                                             OnDeploy="DeployAsync"
                                             OnUndeploy="UndeployAsync"
                                             OnToggleDisable="ToggleDisableAsync"
+                                            OnToggleSubCommandDisable="ToggleSubCommandDisableAsync"
                                             OnRemediate="RemediateAsync" />
                     }
 
@@ -106,6 +107,7 @@
                                             OnDeploy="DeployAsync"
                                             OnUndeploy="UndeployAsync"
                                             OnToggleDisable="ToggleDisableAsync"
+                                            OnToggleSubCommandDisable="ToggleSubCommandDisableAsync"
                                             OnRemediate="RemediateAsync" />
                     }
                 </div>
@@ -254,6 +256,22 @@
             nextDisabled
                 ? $"Disabled '{name}' locally."
                 : $"Enabled '{name}' locally.");
+    }
+
+    /// <summary>
+    /// Toggles the local disabled state of a nested subcommand in <c>commands.json</c>.
+    /// </summary>
+    /// <param name="subCommand">The subcommand item whose local state should be toggled.</param>
+    private async Task ToggleSubCommandDisableAsync(SubCommandItemViewModel subCommand)
+    {
+        String key = CommandStateKey.For(subCommand.Command);
+        Boolean nextDisabled = !subCommand.IsDisabledLocally;
+
+        await ExecuteActionAsync(
+            () => Dispatcher.DispatchAsync(new SetCommandLocalStateCommand(key, nextDisabled, nextDisabled ? "Disabled from Admin UI" : null)),
+            nextDisabled
+                ? $"Disabled '/{subCommand.Command.GroupName} {subCommand.Command.Name}' locally."
+                : $"Enabled '/{subCommand.Command.GroupName} {subCommand.Command.Name}' locally.");
     }
 
     /// <summary>

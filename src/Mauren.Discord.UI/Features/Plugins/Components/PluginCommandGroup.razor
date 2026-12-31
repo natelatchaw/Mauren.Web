@@ -30,6 +30,7 @@
                                 OnDeploy="OnDeploy"
                                 OnUndeploy="OnUndeploy"
                                 OnToggleDisable="OnToggleDisable"
+                                OnToggleSubCommandDisable="OnToggleSubCommandDisable"
                                 OnRemediate="OnRemediate" />
                 }
             </tbody>
@@ -67,6 +68,12 @@
     /// </summary>
     [Parameter]
     public EventCallback<CommandItemViewModel> OnToggleDisable { get; set; }
+
+    /// <summary>
+    /// Callback invoked when the user toggles the local disabled state for a nested subcommand in this group.
+    /// </summary>
+    [Parameter]
+    public EventCallback<SubCommandItemViewModel> OnToggleSubCommandDisable { get; set; }
 
     /// <summary>
     /// Callback invoked when the user triggers cross-scope duplicate remediation for a command in this group.

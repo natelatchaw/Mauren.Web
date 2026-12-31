@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Mauren.Discord.Application.Abstractions.Modules;
 
@@ -33,4 +34,9 @@ public sealed class LocalCommandRegistration : ICommandRegistration
     /// Gets a value indicating whether the owning module is tracked by the host module repository.
     /// </summary>
     public required Boolean IsTrackedByHost { get; init; }
+
+    /// <summary>
+    /// Gets the nested subcommands belonging to this slash group, if any.
+    /// </summary>
+    public IReadOnlyList<SlashSubCommandMetadata> SubCommands { get; init; } = [];
 }

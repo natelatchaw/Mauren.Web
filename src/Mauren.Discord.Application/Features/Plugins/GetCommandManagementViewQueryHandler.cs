@@ -150,6 +150,22 @@ public sealed class GetCommandManagementViewQueryHandler : IQueryHandler<GetComm
             globalByKey.TryGetValue(key, out RemoteCommandRegistration? globalRemote);
             guildByKey.TryGetValue(key, out RemoteCommandRegistration? guildRemote);
 
+            List<SubCommandItemViewModel> subCommands = local.SubCommands
+                .Select(subCommand =>
+                {
+                    String subKey = CommandStateKey.For(subCommand);
+                    snapshot.Overrides.TryGetValue(subKey, out CommandOverrideEntry? subOverride);
+
+                    return new SubCommandItemViewModel
+                    {
+                        Command = subCommand,
+                        IsDisabledLocally = subOverride?.IsDisabledLocally ?? false,
+                        DisabledReason = subOverride?.DisabledReason,
+                    };
+                })
+                .OrderBy(subCommand => subCommand.Command.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
             items.Add(new CommandItemViewModel
             {
                 Registration = local,
@@ -157,6 +173,7 @@ public sealed class GetCommandManagementViewQueryHandler : IQueryHandler<GetComm
                 DisabledReason = overrideEntry?.DisabledReason,
                 GlobalRemoteRegistration = globalRemote,
                 GuildRemoteRegistration = guildRemote,
+                SubCommands = subCommands,
             });
         }
 

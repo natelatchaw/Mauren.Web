@@ -162,12 +162,21 @@ internal sealed class ModuleValidator : IModuleValidator
             if (module.IsSlashGroup &&
                 !String.IsNullOrWhiteSpace(module.SlashGroupName))
             {
+                List<SlashSubCommandMetadata> subCommands = module.SlashCommands
+                    .Where(slashCommandInfo => !slashCommandInfo.IgnoreGroupNames)
+                    .Select(slashCommandInfo => new SlashSubCommandMetadata(
+                        assemblyName,
+                        module.SlashGroupName,
+                        slashCommandInfo.Name))
+                    .ToList();
+
                 LocalCommandRegistration registration = new()
                 {
                     Command = new SlashGroupMetadata(assemblyName, module.SlashGroupName),
                     ModuleName = module.Name,
                     PluginId = pluginId,
                     IsTrackedByHost = isTracked,
+                    SubCommands = subCommands,
                 };
                 results.Add(registration);
             }

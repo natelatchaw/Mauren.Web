@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using Mauren.Discord.Application.Abstractions.Modules;
 
 namespace Mauren.Discord.Application.Features.Plugins;
@@ -38,4 +39,9 @@ public sealed class CommandItemViewModel
     /// </summary>
     public Boolean HasCrossScopeDuplicate => GlobalRemoteRegistration is not null &&
                                              GuildRemoteRegistration is not null;
+
+    /// <summary>
+    /// Gets the nested subcommands belonging to this slash group, if any.
+    /// </summary>
+    public IReadOnlyList<SubCommandItemViewModel> SubCommands { get; init; } = [];
 }
