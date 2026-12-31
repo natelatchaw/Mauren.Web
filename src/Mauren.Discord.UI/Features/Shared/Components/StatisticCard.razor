@@ -6,7 +6,7 @@
 
             <span>@Label</span>
 
-            @if (String.IsNullOrWhiteSpace(Icon) is false)
+            @if (!String.IsNullOrWhiteSpace(Icon))
             {
                 <i class="bi bi-@Icon" aria-hidden="true"></i>
             }
@@ -15,7 +15,7 @@
 
         <div class="fs-4 fw-semibold">@Value</div>
 
-        @if (String.IsNullOrWhiteSpace(Subtitle) is false)
+        @if (!String.IsNullOrWhiteSpace(Subtitle))
         {
             <div class="small text-muted">@Subtitle</div>
         }

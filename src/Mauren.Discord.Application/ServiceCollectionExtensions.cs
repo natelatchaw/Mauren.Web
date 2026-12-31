@@ -1,4 +1,4 @@
-﻿using Mauren.Discord.Application.Abstractions;
+using Mauren.Discord.Application.Abstractions;
 using Mauren.Discord.Application.Extensions;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -11,11 +11,11 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// Adds Discord application services and options configuration to the specified <see cref="IServiceCollection"/>.
     /// </summary>
-    /// 
+    ///
     /// <param name="services">
     /// The <see cref="IServiceCollection"/> to add services to.
     /// </param>
-    /// 
+    ///
     /// <returns>
     /// The same <see cref="IServiceCollection"/> instance so that additional calls can be chained.
     /// </returns>

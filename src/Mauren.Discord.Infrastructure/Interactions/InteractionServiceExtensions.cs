@@ -1,9 +1,9 @@
-using Discord;
-using Discord.Interactions;
-using Discord.WebSocket;
-using System;
 using System.Collections.Generic;
 using System.Linq;
+using System;
+using Discord.Interactions;
+using Discord.WebSocket;
+using Discord;
 
 namespace Mauren.Discord.Infrastructure.Interactions;
 
@@ -133,6 +133,11 @@ public static class Extensions
         }
     }
 
+    /// <summary>
+    /// Extracts the full command path segments (top-level name, optional subgroup, and subcommand) from autocomplete data.
+    /// </summary>
+    /// <param name="data">The incoming autocomplete interaction data.</param>
+    /// <returns>The ordered list of command path segments.</returns>
     private static List<String> GetAutocompleteCommandPath(IAutocompleteInteractionData data)
     {
         List<String> path = [data.CommandName];
@@ -152,6 +157,11 @@ public static class Extensions
         return path;
     }
 
+    /// <summary>
+    /// Extracts the full command path segments for a registered <see cref="SlashCommandInfo"/>.
+    /// </summary>
+    /// <param name="slashCommandInfo">The registered slash command metadata.</param>
+    /// <returns>The ordered list of command path segments.</returns>
     private static List<String> GetSlashCommandPath(SlashCommandInfo slashCommandInfo)
     {
         List<String> path = [];
@@ -175,6 +185,12 @@ public static class Extensions
         return path;
     }
 
+    /// <summary>
+    /// Compares two string sequences element-by-element using <see cref="StringComparison.OrdinalIgnoreCase"/>.
+    /// </summary>
+    /// <param name="left">The first string sequence.</param>
+    /// <param name="right">The second string sequence.</param>
+    /// <returns><see langword="true"/> if both sequences have the same length and matching elements; otherwise, <see langword="false"/>.</returns>
     private static Boolean SequenceEqualsIgnoreCase(IReadOnlyList<String> left, IReadOnlyList<String> right)
     {
         if (left.Count != right.Count)

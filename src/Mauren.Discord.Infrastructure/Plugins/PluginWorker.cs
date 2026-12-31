@@ -1,13 +1,13 @@
-﻿using Mauren.Discord.Application.Abstractions;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using System.Threading;
+using System;
 using Mauren.Discord.Application.Abstractions.Modules;
 using Mauren.Discord.Application.Abstractions.Plugins;
+using Mauren.Discord.Application.Abstractions;
 using Mauren.Discord.Application.Features.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using System;
-using System.Threading;
-using System.Threading.Channels;
-using System.Threading.Tasks;
 
 namespace Mauren.Discord.Infrastructure.Plugins;
 
@@ -77,7 +77,7 @@ internal class PluginWorker<TContract> : BackgroundService
         using IDisposable subscription = _optionsProvider.Subscribe(_pluginDirectoryObserver);
 
         // If the current plugin directory path value is not null/whitespace
-        if (String.IsNullOrWhiteSpace(_optionsProvider.Current.PluginPath) is false)
+        if (!String.IsNullOrWhiteSpace(_optionsProvider.Current.PluginPath))
         {
             // Try to prepopulate the channel with the current plugin directory value
             try
@@ -105,7 +105,7 @@ internal class PluginWorker<TContract> : BackgroundService
             while (_pluginPathChannel.Reader.TryRead(out String? readValue))
             {
                 // If the path value is not null/whitespace
-                if (String.IsNullOrWhiteSpace(readValue) is false)
+                if (!String.IsNullOrWhiteSpace(readValue))
                 {
                     // Set the updated path to the read path
                     updatedPath = readValue;
@@ -186,7 +186,7 @@ internal sealed class PluginDirectoryObserver : IObserver<BotOptions>
 
         _logger.Log(LogLevel.Debug, "Plugin directory observer detected a configuration change.");
 
-        if (_channelWriter.TryWrite(value.PluginPath) is false)
+        if (!_channelWriter.TryWrite(value.PluginPath))
         {
             _logger.Log(LogLevel.Information, "Failed to write new plugin directory");
         }

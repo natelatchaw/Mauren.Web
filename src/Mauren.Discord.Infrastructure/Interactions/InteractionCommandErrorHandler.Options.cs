@@ -1,7 +1,7 @@
-﻿using Discord.Interactions;
-using Microsoft.Extensions.Configuration;
-using System;
 using System.Collections.Generic;
+using System;
+using Discord.Interactions;
+using Microsoft.Extensions.Configuration;
 
 namespace Mauren.Discord.Infrastructure.Interactions;
 

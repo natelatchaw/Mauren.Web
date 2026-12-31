@@ -1,15 +1,15 @@
-﻿using Mauren.Discord.Application.Abstractions;
+using System.IO.Compression;
+using System.IO;
+using System.Threading.Tasks;
+using System.Threading;
+using System;
 using Mauren.Discord.Application.Abstractions.Plugins;
+using Mauren.Discord.Application.Abstractions;
 using Mauren.Discord.Application.Features.Configuration;
 using Mauren.Discord.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
-using System;
-using System.IO;
-using System.IO.Compression;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace Mauren.Discord.Infrastructure.Plugins;
 
@@ -96,7 +96,7 @@ internal class PluginArchiveManager : IPluginArchiveManager
             // Resolve the fully qualified path of the entry's destination
             String absoluteDestinationPath = Path.GetFullPath(destinationPath);
             // If the absolute destination path does not start with the plugin subdirectory path (Zip Slip attack)
-            if (absoluteDestinationPath.StartsWith(pluginSubdirectory.FullName, StringComparison.OrdinalIgnoreCase) is false)
+            if (!absoluteDestinationPath.StartsWith(pluginSubdirectory.FullName, StringComparison.OrdinalIgnoreCase))
             {
                 // Delete the entire plugin subdirectory
                 pluginSubdirectory.Delete(recursive: true);
@@ -107,7 +107,7 @@ internal class PluginArchiveManager : IPluginArchiveManager
             // Get the subpath of the destination
             String? destinationSubpath = Path.GetDirectoryName(absoluteDestinationPath);
             // If the subpath of the destination is not null and does not yet exist
-            if (destinationSubpath != null && Directory.Exists(destinationSubpath) is false)
+            if (destinationSubpath != null && !Directory.Exists(destinationSubpath))
             {
                 // Create the entry's destination subpath
                 Directory.CreateDirectory(destinationSubpath);
@@ -154,7 +154,7 @@ internal class PluginArchiveManager : IPluginArchiveManager
         // Get the full path of the target directory
         String targetDirectory = Path.GetFullPath(absoluteSubpath);
         // If the absolute destination path does not start with the plugin subdirectory path
-        if (targetDirectory.StartsWith(absolutePath, StringComparison.OrdinalIgnoreCase) is false)
+        if (!targetDirectory.StartsWith(absolutePath, StringComparison.OrdinalIgnoreCase))
         {
             // Throw exception
             throw new InvalidOperationException($"Subpath '{subpath}' attempts to delete outside the target directory");

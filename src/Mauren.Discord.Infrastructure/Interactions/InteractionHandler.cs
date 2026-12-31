@@ -1,16 +1,16 @@
-﻿using Discord;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using System.Threading;
+using System;
 using Discord.Interactions;
 using Discord.Rest;
 using Discord.WebSocket;
+using Discord;
+using Mauren.Discord.Application.Abstractions.Modules;
+using Mauren.Discord.Core;
 using Mauren.Discord.Infrastructure.Modules;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text.Json.Serialization;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace Mauren.Discord.Infrastructure.Interactions;
 
@@ -40,6 +40,11 @@ internal class InteractionHandler : BackgroundService
     private readonly IModuleRegistry _moduleRegistry;
 
     /// <summary>
+    /// Store checking whether invoked commands are locally disabled.
+    /// </summary>
+    private readonly ICommandStateStore _commandStateStore;
+
+    /// <summary>
     /// Handler for building error embeds when command execution fails.
     /// </summary>
     private readonly IInteractionCommandErrorHandler _commandErrorHandler;
@@ -54,19 +59,17 @@ internal class InteractionHandler : BackgroundService
     /// <param name="interactionService">The Discord.Net interaction service.</param>
     /// <param name="moduleRegistry">The module service provider registry.</param>
     /// <param name="exceptionHandler">The interaction command error handler.</param>
+    /// <param name="commandStateStore">The local command state store.</param>
     public InteractionHandler(ILogger<InteractionHandler> logger, DiscordSocketClient client,
         InteractionService interactionService, IModuleRegistry moduleRegistry,
-        //IAdminService adminService,
-        //IOptionsMonitor<DebugOptions> debugOptions
-        IInteractionCommandErrorHandler exceptionHandler)
+        IInteractionCommandErrorHandler exceptionHandler, ICommandStateStore commandStateStore)
     {
         _logger = logger;
         _socketClient = client;
         _interactionService = interactionService;
         _moduleRegistry = moduleRegistry;
-        //_adminService = adminService;
-        //_debugOptions = debugOptions;
         _commandErrorHandler = exceptionHandler;
+        _commandStateStore = commandStateStore;
     }
 
     /// <inheritdoc/>
@@ -105,6 +108,16 @@ internal class InteractionHandler : BackgroundService
 
         SlashCommandInfo slashCommandInfo = searchResult.Command;
         ModuleInfo moduleInfo = slashCommandInfo.Module;
+
+        if (_moduleRegistry.TryGetMetadata(slashCommandInfo, out CommandMetadata? commandMetadata) &&
+            _commandStateStore.IsDisabled(commandMetadata))
+        {
+            await socketSlashCommand
+                .RespondAsync("This command is currently disabled.", ephemeral: true)
+                .ConfigureAwait(false);
+
+            return;
+        }
 
         IServiceProvider serviceProvider = await _moduleRegistry.GetServiceProviderAsync(moduleInfo)
             .ConfigureAwait(false);
@@ -169,6 +182,11 @@ internal class InteractionHandler : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Executes the matching autocomplete handler using its owning module's service provider.
+    /// </summary>
+    /// <param name="socketAutocompleteInteraction">The incoming autocomplete interaction.</param>
+    /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
     private async Task OnAutoCompleteExecuted(SocketAutocompleteInteraction socketAutocompleteInteraction)
     {
         ModuleInfo? moduleInfo = _interactionService

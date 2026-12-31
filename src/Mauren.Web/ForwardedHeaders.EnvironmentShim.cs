@@ -21,7 +21,7 @@ public static class ForwardedHeadersEnvironmentShimExtensions
     {
         services.PostConfigure<ForwardedHeadersOptions>((ForwardedHeadersOptions options) =>
         {
-            if (TryGetBoolEnv("ASPNETCORE_FORWARDEDHEADERS_ENABLED", out Boolean enabled) is false)
+            if (!TryGetBoolEnv("ASPNETCORE_FORWARDEDHEADERS_ENABLED", out Boolean enabled))
             {
                 return;
             }
@@ -53,7 +53,7 @@ public static class ForwardedHeadersEnvironmentShimExtensions
     private static Boolean TryGetBoolEnv(String name, out Boolean value)
     {
         String? raw = Environment.GetEnvironmentVariable(name);
-        if (String.IsNullOrWhiteSpace(raw) is false && Boolean.TryParse(raw.Trim(), out value))
+        if (!String.IsNullOrWhiteSpace(raw) && Boolean.TryParse(raw.Trim(), out value))
         {
             return true;
         }

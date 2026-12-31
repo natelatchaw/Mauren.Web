@@ -1,12 +1,12 @@
-﻿using Discord.Interactions;
-using Mauren.Discord.Application.Abstractions;
+using System;
+using Discord.Interactions;
 using Mauren.Discord.Application.Abstractions.Modules;
 using Mauren.Discord.Application.Abstractions.Plugins;
+using Mauren.Discord.Application.Abstractions;
 using Mauren.Discord.Infrastructure.Modules;
 using Mauren.Discord.Infrastructure.Plugins;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using System;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Mauren.Discord.Infrastructure.DependencyInjection;
 
@@ -16,18 +16,18 @@ namespace Mauren.Discord.Infrastructure.DependencyInjection;
 internal static class PluginWorkerServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the required infrastructure, repositories, and background services 
+    /// Registers the required infrastructure, repositories, and background services
     /// to enable the dynamic plugin architecture.
     /// </summary>
-    /// 
+    ///
     /// <typeparam name="TContract">
     /// The base contract type for plugin discovery.
     /// </typeparam>
-    /// 
+    ///
     /// <param name="services">
     /// The service collection to add services to.
     /// </param>
-    /// 
+    ///
     /// <returns>
     /// The <see cref="IServiceCollection"/> for chaining.
     /// </returns>

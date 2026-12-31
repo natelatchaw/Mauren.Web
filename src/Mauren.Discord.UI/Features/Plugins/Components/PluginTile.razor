@@ -16,21 +16,15 @@
     </Badge>
 
     <Footer>
-        
+
         <div class="vstack gap-2">
-            
-            @if (String.IsNullOrWhiteSpace(Plugin.Entrypoint) is false)
+
+            @if (!String.IsNullOrWhiteSpace(Plugin.Entrypoint))
             {
                 <a class="btn btn-sm btn-primary w-100" href="@(Plugin.Entrypoint)">Open</a>
             }
 
-            <form method="post" @formname="@($"remove-plugin-{Plugin.Id}")" @onsubmit="OnRemoveAsync" data-enhance>
-
-                <AntiforgeryToken/>
-
-                <button class="btn btn-sm btn-danger w-100" type="submit">Remove</button>
-
-            </form>
+            <button class="btn btn-sm btn-danger w-100" type="button" @onclick="OnRemoveAsync">Remove</button>
 
         </div>
 
@@ -44,13 +38,13 @@
     public required PluginManifestViewModel Plugin { get; set; }
 
     [Parameter]
-    public Func<String, Task>? OnRemove { get; set; }
+    public EventCallback<String> OnRemove { get; set; }
 
     private async Task OnRemoveAsync()
     {
-        if (OnRemove is not null)
+        if (OnRemove.HasDelegate)
         {
-            await OnRemove.Invoke(Plugin.Id);
+            await OnRemove.InvokeAsync(Plugin.Id);
         }
     }
 }

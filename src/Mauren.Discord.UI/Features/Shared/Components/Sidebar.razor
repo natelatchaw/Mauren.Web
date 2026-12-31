@@ -1,11 +1,11 @@
 ﻿<div class="d-none d-lg-flex align-items-center gap-2 mb-2 px-2">
 
-    @if (String.IsNullOrWhiteSpace(Icon) is false)
+    @if (!String.IsNullOrWhiteSpace(Icon))
     {
         <i class="bi bi-@Icon fs-5" aria-hidden="true"></i>
     }
 
-    @if (String.IsNullOrWhiteSpace(Title) is false)
+    @if (!String.IsNullOrWhiteSpace(Title))
     {
         <span class="fs-5 fw-semibold">@Title</span>
     }

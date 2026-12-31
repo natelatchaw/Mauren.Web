@@ -1,11 +1,11 @@
-﻿using Mauren.Discord.Application.Abstractions.Messaging;
-using Mauren.Discord.Application.Abstractions.Validation;
-using Mauren.Discord.Application.Behaviors;
-using Microsoft.Extensions.DependencyInjection;
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System;
+using Mauren.Discord.Application.Abstractions.Messaging;
+using Mauren.Discord.Application.Abstractions.Validation;
+using Mauren.Discord.Application.Behaviors;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Mauren.Discord.Application.Extensions;
 
@@ -57,7 +57,7 @@ public static class ServiceCollectionExtensions
             foreach (Type @interface in type.GetInterfaces())
             {
                 // If the interface is generic, skip it
-                if (@interface.IsGenericType is false) continue;
+                if (!@interface.IsGenericType) continue;
 
                 // Get the interface's generic type definition
                 Type genericTypeDefinition = @interface.GetGenericTypeDefinition();

@@ -16,13 +16,7 @@
 
     <Footer>
 
-        <form method="post" @formname="@($"leave-guild-{Guild.Id}")" @onsubmit="OnLeaveAsync" data-enhance>
-
-            <AntiforgeryToken />
-
-            <button class="btn btn-sm btn-danger w-100" type="submit">Leave</button>
-
-        </form>
+        <button class="btn btn-sm btn-danger w-100" type="button" @onclick="OnLeaveAsync">Leave</button>
 
     </Footer>
 
@@ -34,13 +28,13 @@
     public required GuildMetadataViewModel Guild { get; set; }
 
     [Parameter]
-    public Func<UInt64, Task>? OnLeave { get; set; }
+    public EventCallback<UInt64> OnLeave { get; set; }
 
     private async Task OnLeaveAsync()
     {
-        if (OnLeave is not null)
+        if (OnLeave.HasDelegate)
         {
-            await OnLeave.Invoke(Guild.Id);
+            await OnLeave.InvokeAsync(Guild.Id);
         }
     }
 }

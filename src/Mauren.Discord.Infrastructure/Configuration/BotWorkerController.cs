@@ -1,10 +1,10 @@
-﻿using Mauren.Discord.Application.Abstractions;
-using Mauren.Discord.Application.Features.Configuration;
-using System;
 using System.Collections.Generic;
-using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
+using System.Threading;
+using System;
+using Mauren.Discord.Application.Abstractions;
+using Mauren.Discord.Application.Features.Configuration;
 
 namespace Mauren.Discord.Infrastructure.Configuration;
 
@@ -27,7 +27,9 @@ internal class BotWorkerController<TBotWorker> : IBotWorkerController<TBotWorker
     /// <inheritdoc/>
     async ValueTask<ValueTuple> IBotWorkerController<TBotWorker>.SendCommandAsync(SetBotWorkerStatusCommand command, CancellationToken cancellationToken)
     {
-        await _channel.Writer.WriteAsync(command, cancellationToken);
+        await _channel.Writer
+            .WriteAsync(command, cancellationToken)
+            .ConfigureAwait(false);
 
         return ValueTuple.Create();
     }
@@ -39,7 +41,9 @@ internal class BotWorkerController<TBotWorker> : IBotWorkerController<TBotWorker
     /// <returns>A <see cref="ValueTask"/> representing the asynchronous operation.</returns>
     internal async ValueTask StartAsync(CancellationToken cancellationToken)
     {
-        await _channel.Writer.WriteAsync(SetBotWorkerStatusCommand.Resume, cancellationToken);
+        await _channel.Writer
+            .WriteAsync(SetBotWorkerStatusCommand.Resume, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>

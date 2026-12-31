@@ -1,11 +1,10 @@
-﻿using Discord;
+using System.Text;
+using System;
 using Discord.Interactions;
 using Discord.WebSocket;
+using Discord;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using System;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Mauren.Discord.Infrastructure.Interactions;
 
@@ -18,19 +17,19 @@ internal interface IInteractionCommandErrorHandler
     /// Generate an <see cref="Embed"/> containing information about
     /// why an interaction failed for the application user.
     /// </summary>
-    /// 
+    ///
     /// <param name="commandInfo">
     /// Information about the command that failed.
     /// </param>
-    /// 
+    ///
     /// <param name="interactionContext">
     /// Information about the interaction context.
     /// </param>
-    /// 
+    ///
     /// <param name="result">
     /// The result of the interaction.
     /// </param>
-    /// 
+    ///
     /// <returns>
     /// An <see cref="Embed"/> to be sent to the application user.
     /// </returns>
@@ -40,19 +39,19 @@ internal interface IInteractionCommandErrorHandler
     /// Generate an <see cref="Embed"/> containing information about
     /// why an interaction failed for the application owner.
     /// </summary>
-    /// 
+    ///
     /// <param name="commandInfo">
     /// Information about the command that failed.
     /// </param>
-    /// 
+    ///
     /// <param name="interactionContext">
     /// Information about the interaction context.
     /// </param>
-    /// 
+    ///
     /// <param name="result">
     /// The result of the interaction.
     /// </param>
-    /// 
+    ///
     /// <returns>
     /// An <see cref="Embed"/> to be sent to the application owner.
     /// </returns>
@@ -134,7 +133,7 @@ internal class InteractionCommandErrorHandler : IInteractionCommandErrorHandler
 
         if (result.Error is not InteractionCommandError error) return null;
 
-        if (_options.CurrentValue.Metadata.TryGetValue(error, out InteractionCommandErrorMetadata? metadata) is false)
+        if (!_options.CurrentValue.Metadata.TryGetValue(error, out InteractionCommandErrorMetadata? metadata))
         {
             // Ensure log level is enabled
             if (_logger.IsEnabled(LogLevel.Debug))

@@ -1,26 +1,26 @@
-﻿using Mauren.Discord.Application;
-using Mauren.Discord.Core;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Authentication.OpenIdConnect;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using Microsoft.IdentityModel.JsonWebTokens;
-using Microsoft.IdentityModel.Protocols.OpenIdConnect;
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.DataProtection;
+using System;
+using Mauren.Discord.Application;
+using Mauren.Discord.Core;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.Repositories;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
 namespace Mauren.Web;
 
@@ -75,7 +75,7 @@ public static class DependencyInjection
     /// Registers Cookie and OpenID Connect authentication services and binds OIDC options and
     /// claim mappings from <paramref name="configuration"/>.
     /// </summary>
-    /// 
+    ///
     /// <remarks>
     /// <list type="bullet">
     ///   <item>
@@ -108,15 +108,15 @@ public static class DependencyInjection
     ///   </item>
     /// </list>
     /// </remarks>
-    /// 
+    ///
     /// <param name="services">
     /// The <see cref="IServiceCollection">IServiceCollection</see> to register authentication services in.
     /// </param>
-    /// 
+    ///
     /// <param name="configuration">
     /// The application's <see cref="IConfiguration">IConfiguration</see> containing the OpenID Connect sections.
     /// </param>
-    /// 
+    ///
     /// <returns>
     /// The provided <see cref="IServiceCollection">IServiceCollection</see> instance for chaining.
     /// </returns>
@@ -157,7 +157,7 @@ public static class DependencyInjection
 
                 options.ResponseType = OpenIdConnectResponseType.Code;
 
-                if (options.Scope.Contains(JwtRegisteredClaimNames.Email) is false)
+                if (!options.Scope.Contains(JwtRegisteredClaimNames.Email))
                 {
                     options.Scope.Add(JwtRegisteredClaimNames.Email);
                 }
@@ -190,7 +190,7 @@ public static class DependencyInjection
     /// Registers authorization services and configures role-based policies from OpenID Connect
     /// role mappings in <paramref name="configuration"/>.
     /// </summary>
-    /// 
+    ///
     /// <remarks>
     /// <list type="bullet">
     ///   <item>
@@ -209,15 +209,15 @@ public static class DependencyInjection
     ///   </item>
     /// </list>
     /// </remarks>
-    /// 
+    ///
     /// <param name="services">
     /// The <see cref="IServiceCollection">IServiceCollection</see> to register authorization services in.
     /// </param>
-    /// 
+    ///
     /// <param name="configuration">
     /// The application's <see cref="IConfiguration">IConfiguration</see> containing the role mapping section.
     /// </param>
-    /// 
+    ///
     /// <returns>
     /// The provided <see cref="IServiceCollection">IServiceCollection</see> instance for chaining.
     /// </returns>
@@ -290,7 +290,7 @@ public static class DependencyInjection
     /// Registers HTTP context access and a scoped <see cref="ICurrentUser">ICurrentUser</see>
     /// implementation for reading the authenticated user's claims.
     /// </summary>
-    /// 
+    ///
     /// <remarks>
     /// <list type="bullet">
     ///   <item>
@@ -303,15 +303,15 @@ public static class DependencyInjection
     ///   </item>
     /// </list>
     /// </remarks>
-    /// 
+    ///
     /// <typeparam name="TCurrentUser">
     /// The concrete <see cref="ICurrentUser">ICurrentUser</see> implementation type to register.
     /// </typeparam>
-    /// 
+    ///
     /// <param name="services">
     /// The <see cref="IServiceCollection">IServiceCollection</see> to register the current user service in.
     /// </param>
-    /// 
+    ///
     /// <returns>
     /// The provided <see cref="IServiceCollection">IServiceCollection</see> instance for chaining.
     /// </returns>
@@ -380,6 +380,12 @@ public static class DependencyInjection
         }
     }
 
+    /// <summary>
+    /// Adds a role claim for <paramref name="element"/> to <paramref name="identity"/> when non-empty and not already present.
+    /// </summary>
+    /// <param name="identity">The claims identity to update.</param>
+    /// <param name="roleClaimType">The claim type used for role/group claims.</param>
+    /// <param name="element">The JSON element containing the candidate role name.</param>
     private static void AddRoleClaimIfMissing(ClaimsIdentity identity, String roleClaimType, JsonElement element)
     {
         if (element.ValueKind != JsonValueKind.String)
@@ -393,12 +399,17 @@ public static class DependencyInjection
             return;
         }
 
-        if (identity.HasClaim(roleClaimType, role) is false)
+        if (!identity.HasClaim(roleClaimType, role))
         {
             identity.AddClaim(new Claim(roleClaimType, role, ClaimValueTypes.String, identity.AuthenticationType));
         }
     }
 
+    /// <summary>
+    /// Trims, filters out blank entries, and deduplicates configured role names.
+    /// </summary>
+    /// <param name="roles">The raw configured role names.</param>
+    /// <returns>A normalized array of distinct non-empty role names.</returns>
     private static String[] NormalizeRoles(IEnumerable<String>? roles)
     {
         if (roles is null)
@@ -407,7 +418,7 @@ public static class DependencyInjection
         }
 
         return roles
-            .Where(r => String.IsNullOrWhiteSpace(r) is false)
+            .Where(r => !String.IsNullOrWhiteSpace(r))
             .Select(r => r.Trim())
             .Distinct(StringComparer.Ordinal)
             .ToArray();

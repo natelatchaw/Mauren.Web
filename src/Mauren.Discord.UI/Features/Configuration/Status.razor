@@ -1,5 +1,6 @@
 @using Mauren.Discord.Application.Abstractions.Messaging
 @using Mauren.Discord.Application.Features.Configuration
+@rendermode RenderMode.InteractiveServer
 @attribute [Route(Routes.Configuration.Status)]
 @inject IDispatcher Dispatcher
 
@@ -11,29 +12,25 @@
 
     <PageCard Title="Status">
 
-        <form method="post" @formname="bot-status" @onsubmit="OnSubmitAsync" data-enhance>
+        <div class="input-group">
 
-            <AntiforgeryToken />
+            <span class="input-group-text">@(_isRunning ? "Running" : "Stopped")</span>
 
-            <div class="input-group">
+            <button class="btn btn-success" type="button" title="Start" disabled="@_isRunning"
+                    @onclick="() => SetStatusAsync(SetBotWorkerStatusCommand.Resume)">
 
-                <span class="input-group-text">@(_isRunning ? "Running" : "Stopped")</span>
+                <i class="bi bi-play-fill" aria-hidden="true"></i>
 
-                <button class="btn btn-success" type="submit" name="Action" value="start" title="Start" disabled="@(_isRunning is true)">
+            </button>
 
-                    <i class="bi bi-play-fill" aria-hidden="true"></i>
+            <button class="btn btn-danger" type="button" title="Stop" disabled="@(!_isRunning)"
+                    @onclick="() => SetStatusAsync(SetBotWorkerStatusCommand.Pause)">
 
-                </button>
+                <i class="bi bi-stop-fill" aria-hidden="true"></i>
 
-                <button class="btn btn-danger" type="submit" name="Action" value="stop" title="Stop" disabled="@(_isRunning is false)">
+            </button>
 
-                    <i class="bi bi-stop-fill" aria-hidden="true"></i>
-
-                </button>
-
-            </div>
-
-        </form>
+        </div>
 
     </PageCard>
 
@@ -42,32 +39,18 @@
 @code {
     private Boolean _isRunning;
 
-    [SupplyParameterFromForm(FormName = "bot-status")]
-    private String? Action { get; set; }
-
     protected override Task OnInitializedAsync() => LoadStatusAsync();
-
-    private async Task OnSubmitAsync()
-    {
-        SetBotWorkerStatusCommand? command = Action switch
-        {
-            "start" => SetBotWorkerStatusCommand.Resume,
-            "stop" => SetBotWorkerStatusCommand.Pause,
-            _ => null,
-        };
-
-        if (command is SetBotWorkerStatusCommand value)
-        {
-            await Dispatcher.DispatchAsync(value);
-        }
-
-        await LoadStatusAsync();
-    }
 
     private async Task LoadStatusAsync()
     {
-        Result<Boolean> result = await Dispatcher.DispatchAsync<GetBotWorkerStatusQuery, Boolean>(new GetBotWorkerStatusQuery());
-
+        GetBotWorkerStatusQuery query = new();
+        Result<Boolean> result = await Dispatcher.DispatchAsync<GetBotWorkerStatusQuery, Boolean>(query);
         result.TryGetValue(out _isRunning);
+    }
+
+    private async Task SetStatusAsync(SetBotWorkerStatusCommand command)
+    {
+        await Dispatcher.DispatchAsync(command);
+        await LoadStatusAsync();
     }
 }

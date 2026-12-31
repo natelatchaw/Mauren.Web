@@ -11,11 +11,6 @@ namespace Mauren.Discord.Application.Abstractions.Messaging;
 public class AuthorizePolicyAttribute : Attribute
 {
     /// <summary>
-    /// Gets the name of the authorization policy required to execute the request.
-    /// </summary>
-    public String Policy { get; }
-
-    /// <summary>
     /// Initializes a new instance of the <see cref="AuthorizePolicyAttribute"/> class.
     /// </summary>
     /// <param name="policy">The name of the required authorization policy.</param>
@@ -23,4 +18,9 @@ public class AuthorizePolicyAttribute : Attribute
     {
         Policy = policy;
     }
+
+    /// <summary>
+    /// Gets the name of the authorization policy required to execute the request.
+    /// </summary>
+    public String Policy { get; }
 }

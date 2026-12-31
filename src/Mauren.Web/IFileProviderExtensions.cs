@@ -1,5 +1,5 @@
-﻿using System;
 using System.IO;
+using System;
 using Mauren.Discord.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

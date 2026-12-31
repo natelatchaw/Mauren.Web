@@ -48,9 +48,11 @@ public sealed class ModuleRepositoryTests : IDisposable
         _repository = new ModuleRepository<IInteractionModuleBase>(
             NullLogger<ModuleRepository<IInteractionModuleBase>>.Instance,
             _pluginLoader,
+            _discordClient,
             _interactionService,
             _moduleRegistry,
-            _moduleValidator);
+            _moduleValidator,
+            new StubCommandStateStore());
         _emptyProvider = new ServiceCollection().BuildServiceProvider();
     }
 
@@ -78,8 +80,8 @@ public sealed class ModuleRepositoryTests : IDisposable
 
         Assert.True(_moduleRegistry.ContainsPlugin("plugin-a"));
         Assert.False(_moduleRegistry.ContainsPlugin("plugin-b"));
-        IReadOnlyList<LoadedCommandMetadata> commands = await _moduleValidator.GetLoadedCommandsAsync();
-        LoadedCommandMetadata remaining = Assert.Single(commands);
+        IReadOnlyList<LocalCommandRegistration> commands = await _moduleValidator.GetLoadedCommandsAsync();
+        LocalCommandRegistration remaining = Assert.Single(commands);
         Assert.Equal("plugin-a", remaining.PluginId);
     }
 
@@ -157,10 +159,10 @@ public sealed class ModuleRepositoryTests : IDisposable
     {
         await _interactionService.AddModuleAsync<PingModuleA>(_emptyProvider);
 
-        IReadOnlyList<LoadedCommandMetadata> commands = await _moduleValidator.GetLoadedCommandsAsync();
+        IReadOnlyList<LocalCommandRegistration> commands = await _moduleValidator.GetLoadedCommandsAsync();
 
-        LoadedCommandMetadata command = Assert.Single(commands);
-        Assert.Equal("ping", command.Name);
+        LocalCommandRegistration command = Assert.Single(commands);
+        Assert.Equal("ping", command.Command.Name);
         Assert.False(command.IsTrackedByHost);
         Assert.Null(command.PluginId);
     }
@@ -590,5 +592,38 @@ public sealed class ModuleRepositoryTests : IDisposable
     {
         /// <inheritdoc/>
         public void Dispose() { }
+    }
+
+    /// <summary>
+    /// In-memory stub <see cref="ICommandStateStore"/> for unit testing.
+    /// </summary>
+    private sealed class StubCommandStateStore : ICommandStateStore
+    {
+        /// <inheritdoc/>
+        public Boolean IsDisabled(String key) => false;
+
+        /// <inheritdoc/>
+        public Boolean IsDisabled(CommandMetadata commandMetadata) => false;
+
+        /// <inheritdoc/>
+        public CommandOverrideEntry? GetOverride(String key) => null;
+
+        /// <inheritdoc/>
+        public IReadOnlyDictionary<String, CommandOverrideEntry> GetAllOverrides() =>
+            new Dictionary<String, CommandOverrideEntry>(StringComparer.OrdinalIgnoreCase);
+
+        /// <inheritdoc/>
+        public Task SetDisabledAsync(
+            String key,
+            Boolean isDisabled,
+            String? reason = null,
+            CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        /// <inheritdoc/>
+        public Task SetScopePolicyAsync(
+            String key,
+            CommandScopePolicy scopePolicy,
+            IReadOnlyList<UInt64>? allowedGuildIds = null,
+            CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

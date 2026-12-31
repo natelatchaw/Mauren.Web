@@ -1,17 +1,17 @@
-﻿using Mauren.Discord.Application.Abstractions.Messaging;
-using Mauren.Discord.Application.Abstractions.Validation;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Threading;
+using Mauren.Discord.Application.Abstractions.Messaging;
+using Mauren.Discord.Application.Abstractions.Validation;
 
 namespace Mauren.Discord.Application.Behaviors;
 
 /// <summary>
-/// A pipeline behavior that intercepts <typeparamref name="TRequest"/>s to perform validation 
+/// A pipeline behavior that intercepts <typeparamref name="TRequest"/>s to perform validation
 /// before they reach their designated handler.
 /// </summary>
-/// 
+///
 /// <typeparam name="TRequest">
 /// The <see langword="type"/> of the request being processed.
 /// Must not be <see langword="null"/>.
@@ -28,9 +28,9 @@ internal sealed class ValidationBehavior<TRequest, TResult> : IPipelineBehavior<
     /// Initializes a new instance of the <see cref="ValidationBehavior{TRequest, TResult}"/>
     /// <see langword="class"/>.
     /// </summary>
-    /// 
+    ///
     /// <param name="validators">
-    /// A collection of <see cref="IValidator{TCommand}"/>s registered for 
+    /// A collection of <see cref="IValidator{TCommand}"/>s registered for
     /// the specific <typeparamref name="TRequest"/>.
     /// </param>
     public ValidationBehavior(IEnumerable<IValidator<TRequest>> validators)
@@ -42,10 +42,11 @@ internal sealed class ValidationBehavior<TRequest, TResult> : IPipelineBehavior<
     async ValueTask<TResult> IPipelineBehavior<TRequest, TResult>.HandleAsync(TRequest request, RequestHandlerDelegate<TResult> next, CancellationToken cancellationToken)
     {
         // If no validators are registered for this command
-        if (_validators.Any() is false)
+        if (!_validators.Any())
         {
             // Continue the pipeline
-            return await next();
+            return await next()
+                .ConfigureAwait(false);
         }
 
         // Get a collection of validation errors from the collection of validators
@@ -63,6 +64,7 @@ internal sealed class ValidationBehavior<TRequest, TResult> : IPipelineBehavior<
         }
 
         // Continue the pipeline
-        return await next();
+        return await next()
+            .ConfigureAwait(false);
     }
 }

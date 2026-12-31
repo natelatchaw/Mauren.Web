@@ -1,10 +1,10 @@
-﻿using Mauren.Discord.Application.Abstractions;
-using Mauren.Discord.Application.Features.Configuration;
-using Microsoft.Extensions.FileProviders;
-using System;
 using System.IO;
+using System;
+using Mauren.Discord.Application.Abstractions;
+using Mauren.Discord.Application.Features.Configuration;
 using Mauren.Discord.Core;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
 
 namespace Mauren.Discord.Infrastructure.Plugins;
 

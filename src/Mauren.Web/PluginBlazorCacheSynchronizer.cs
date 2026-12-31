@@ -1,15 +1,15 @@
-using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Collections;
 using System.Reflection;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Threading;
+using System;
 using Mauren.Extensions.Plugins;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Server;
-using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Mauren.Web;
@@ -37,39 +37,96 @@ namespace Mauren.Web;
 /// <typeparam name="TContract">The plugin contract type managed by <see cref="IPluginLoader{TContract}"/>.</typeparam>
 internal sealed class PluginBlazorCacheSynchronizer<TContract> : IPluginLifecycleHandler<TContract>, IDisposable
 {
+    /// <summary>
+    /// Binding flags for reflecting private instance members on Blazor internal caches.
+    /// </summary>
     private const BindingFlags PrivateInstanceFlags = BindingFlags.NonPublic | BindingFlags.Instance;
+
+    /// <summary>
+    /// Binding flags for reflecting private static members on Blazor internal caches.
+    /// </summary>
     private const BindingFlags PrivateStaticFlags = BindingFlags.NonPublic | BindingFlags.Static;
+
+    /// <summary>
+    /// Binding flags for reflecting internal cache key constructors.
+    /// </summary>
     private const BindingFlags KeyConstructorFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
 
+    /// <summary>
+    /// The <c>Microsoft.AspNetCore.Components.Server</c> assembly.
+    /// </summary>
     private static readonly Assembly ComponentsServerAssembly = typeof(CircuitOptions).Assembly;
+
+    /// <summary>
+    /// The <c>Microsoft.AspNetCore.Components</c> assembly.
+    /// </summary>
     private static readonly Assembly ComponentsAssembly = typeof(ComponentBase).Assembly;
 
+    /// <summary>
+    /// Reflected accessor for Blazor Server's internal <c>RootTypeCache</c>.
+    /// </summary>
     private static readonly TypeCacheAccessor? RootTypeCacheAccessor = TypeCacheAccessor.TryCreate(
         ComponentsServerAssembly,
         "Microsoft.AspNetCore.Components.RootTypeCache",
         "_typeToKeyLookUp",
         "Key");
 
+    /// <summary>
+    /// Reflected accessor for Blazor Server's internal <c>ComponentParametersTypeCache</c>.
+    /// </summary>
     private static readonly TypeCacheAccessor? ComponentParametersTypeCacheAccessor = TypeCacheAccessor.TryCreate(
         ComponentsServerAssembly,
         "Microsoft.AspNetCore.Components.ComponentParametersTypeCache",
         "_typeToKeyLookUp",
         "Key");
 
+    /// <summary>
+    /// Reflected static <c>Cache</c> field on <c>EventArgsTypeCache</c>.
+    /// </summary>
     private static readonly FieldInfo? EventArgsTypeCacheField = ComponentsAssembly
         .GetType("Microsoft.AspNetCore.Components.RenderTree.EventArgsTypeCache", throwOnError: false)
         ?.GetField("Cache", PrivateStaticFlags);
 
+    /// <summary>
+    /// Reflected static <c>_cache</c> field on <c>BindConverter+FormatterDelegateCache</c>.
+    /// </summary>
     private static readonly FieldInfo? FormatterDelegateCacheField = ComponentsAssembly
         .GetType("Microsoft.AspNetCore.Components.BindConverter+FormatterDelegateCache", throwOnError: false)
         ?.GetField("_cache", PrivateStaticFlags);
 
+    /// <summary>
+    /// Plugin loader whose load and unload lifecycle events are observed.
+    /// </summary>
     private readonly IPluginLoader<TContract> _pluginLoader;
+
+    /// <summary>
+    /// Logger instance for cache seeding and eviction diagnostics.
+    /// </summary>
     private readonly ILogger<PluginBlazorCacheSynchronizer<TContract>> _logger;
+
+    /// <summary>
+    /// Host singleton instance of Blazor Server's <c>RootTypeCache</c>, if available.
+    /// </summary>
     private readonly Object? _rootTypeCacheInstance;
+
+    /// <summary>
+    /// Host singleton instance of Blazor Server's <c>ComponentParametersTypeCache</c>, if available.
+    /// </summary>
     private readonly Object? _componentParametersTypeCacheInstance;
+
+    /// <summary>
+    /// Synchronization lock guarding subscription and cache synchronization operations.
+    /// </summary>
     private readonly Lock _syncLock = new();
+
+    /// <summary>
+    /// Subscription handle to plugin loader lifecycle notifications.
+    /// </summary>
     private IDisposable? _subscription;
+
+    /// <summary>
+    /// Indicates whether this synchronizer has been disposed.
+    /// </summary>
     private Boolean _disposed;
 
     /// <summary>
@@ -278,6 +335,15 @@ internal sealed class PluginBlazorCacheSynchronizer<TContract> : IPluginLifecycl
         }
     }
 
+    /// <summary>
+    /// Pre-seeds any <c>[Parameter]</c>-decorated property types declared in <paramref name="pluginAssemblies"/>
+    /// into <paramref name="parameterTypeDictionary"/> for <paramref name="componentType"/>.
+    /// </summary>
+    /// <param name="componentType">The plugin Blazor component type.</param>
+    /// <param name="pluginAssemblies">The set of assemblies belonging to the loaded plugin.</param>
+    /// <param name="parameterTypeDictionary">The internal parameter type cache dictionary.</param>
+    /// <param name="accessor">The accessor used to construct cache keys.</param>
+    /// <returns>The number of parameter types seeded.</returns>
     private static Int32 SeedComponentParameterTypes(
         Type componentType,
         HashSet<Assembly> pluginAssemblies,
@@ -313,6 +379,13 @@ internal sealed class PluginBlazorCacheSynchronizer<TContract> : IPluginLifecycl
         return count;
     }
 
+    /// <summary>
+    /// Removes all entries from <paramref name="dictionary"/> whose cached <see cref="Type"/> value
+    /// references any assembly in <paramref name="unloadedAssemblies"/>.
+    /// </summary>
+    /// <param name="dictionary">The internal type cache dictionary.</param>
+    /// <param name="unloadedAssemblies">The set of unloading plugin assemblies.</param>
+    /// <returns>The number of evicted cache entries.</returns>
     private static Int32 EvictTypeValueDictionary(IDictionary? dictionary, HashSet<Assembly> unloadedAssemblies)
     {
         if (dictionary is null || dictionary.Count == 0)
@@ -343,6 +416,11 @@ internal sealed class PluginBlazorCacheSynchronizer<TContract> : IPluginLifecycl
         return keysToRemove.Count;
     }
 
+    /// <summary>
+    /// Removes entries referencing <paramref name="unloadedAssemblies"/> from Blazor's <c>EventArgsTypeCache</c>.
+    /// </summary>
+    /// <param name="unloadedAssemblies">The set of unloading plugin assemblies.</param>
+    /// <returns>The number of evicted cache entries.</returns>
     private static Int32 EvictEventArgsTypeCache(HashSet<Assembly> unloadedAssemblies)
     {
         if (EventArgsTypeCacheField?.GetValue(null) is not IDictionary dictionary || dictionary.Count == 0)
@@ -380,6 +458,11 @@ internal sealed class PluginBlazorCacheSynchronizer<TContract> : IPluginLifecycl
         return keysToRemove.Count;
     }
 
+    /// <summary>
+    /// Removes entries referencing <paramref name="unloadedAssemblies"/> from Blazor's <c>FormatterDelegateCache</c>.
+    /// </summary>
+    /// <param name="unloadedAssemblies">The set of unloading plugin assemblies.</param>
+    /// <returns>The number of evicted cache entries.</returns>
     private static Int32 EvictFormatterDelegateCache(HashSet<Assembly> unloadedAssemblies)
     {
         if (FormatterDelegateCacheField?.GetValue(null) is not IDictionary dictionary || dictionary.Count == 0)
@@ -410,6 +493,12 @@ internal sealed class PluginBlazorCacheSynchronizer<TContract> : IPluginLifecycl
         return keysToRemove.Count;
     }
 
+    /// <summary>
+    /// Determines whether <paramref name="type"/> (or any element/generic argument type) belongs to <paramref name="unloadedAssemblies"/>.
+    /// </summary>
+    /// <param name="type">The type to inspect.</param>
+    /// <param name="unloadedAssemblies">The set of unloading plugin assemblies.</param>
+    /// <returns><see langword="true"/> if any referenced assembly is in <paramref name="unloadedAssemblies"/>; otherwise, <see langword="false"/>.</returns>
     private static Boolean ReferencesAnyAssembly(Type type, HashSet<Assembly> unloadedAssemblies)
     {
         if (unloadedAssemblies.Contains(type.Assembly))
@@ -437,6 +526,12 @@ internal sealed class PluginBlazorCacheSynchronizer<TContract> : IPluginLifecycl
         return false;
     }
 
+    /// <summary>
+    /// Returns all loadable <see cref="Type"/> definitions from <paramref name="assembly"/>,
+    /// tolerating partial <see cref="ReflectionTypeLoadException"/> failures.
+    /// </summary>
+    /// <param name="assembly">The assembly to inspect.</param>
+    /// <returns>An enumerable of loadable types.</returns>
     private static IEnumerable<Type> GetLoadableTypes(Assembly assembly)
     {
         try
@@ -458,11 +553,27 @@ internal sealed class PluginBlazorCacheSynchronizer<TContract> : IPluginLifecycl
         }
     }
 
+    /// <summary>
+    /// Encapsulates reflected access to an internal Blazor Server type cache dictionary and its composite key constructor.
+    /// </summary>
     private sealed class TypeCacheAccessor
     {
+        /// <summary>
+        /// Reflected field storing the internal cache dictionary.
+        /// </summary>
         private readonly FieldInfo _dictionaryField;
+
+        /// <summary>
+        /// Reflected constructor for the cache's nested key type.
+        /// </summary>
         private readonly ConstructorInfo _keyConstructor;
 
+        /// <summary>
+        /// Initializes a new instance of <see cref="TypeCacheAccessor"/>.
+        /// </summary>
+        /// <param name="cacheType">The internal Blazor cache type.</param>
+        /// <param name="dictionaryField">The reflected dictionary field.</param>
+        /// <param name="keyConstructor">The reflected key constructor.</param>
         private TypeCacheAccessor(Type cacheType, FieldInfo dictionaryField, ConstructorInfo keyConstructor)
         {
             CacheType = cacheType;
@@ -470,8 +581,19 @@ internal sealed class PluginBlazorCacheSynchronizer<TContract> : IPluginLifecycl
             _keyConstructor = keyConstructor;
         }
 
+        /// <summary>
+        /// Gets the internal Blazor cache <see cref="Type"/> resolved from DI.
+        /// </summary>
         public Type CacheType { get; }
 
+        /// <summary>
+        /// Attempts to create a <see cref="TypeCacheAccessor"/> for the specified internal cache type.
+        /// </summary>
+        /// <param name="assembly">The assembly containing the internal cache type.</param>
+        /// <param name="cacheTypeName">The full name of the cache type.</param>
+        /// <param name="dictionaryFieldName">The name of the internal dictionary field.</param>
+        /// <param name="nestedKeyTypeName">The name of the nested key type.</param>
+        /// <returns>A <see cref="TypeCacheAccessor"/> if all members were resolved; otherwise, <see langword="null"/>.</returns>
         public static TypeCacheAccessor? TryCreate(
             Assembly assembly,
             String cacheTypeName,
@@ -500,6 +622,11 @@ internal sealed class PluginBlazorCacheSynchronizer<TContract> : IPluginLifecycl
             return new TypeCacheAccessor(cacheType, dictionaryField, keyConstructor);
         }
 
+        /// <summary>
+        /// Retrieves the underlying <see cref="IDictionary"/> from <paramref name="cacheInstance"/>.
+        /// </summary>
+        /// <param name="cacheInstance">The resolved cache singleton instance.</param>
+        /// <returns>The underlying dictionary if available; otherwise, <see langword="null"/>.</returns>
         public IDictionary? GetDictionary(Object? cacheInstance)
         {
             if (cacheInstance is null)
@@ -510,6 +637,12 @@ internal sealed class PluginBlazorCacheSynchronizer<TContract> : IPluginLifecycl
             return _dictionaryField.GetValue(cacheInstance) as IDictionary;
         }
 
+        /// <summary>
+        /// Creates a cache key instance for the specified <paramref name="assemblyName"/> and <paramref name="typeName"/>.
+        /// </summary>
+        /// <param name="assemblyName">The simple assembly name.</param>
+        /// <param name="typeName">The full type name.</param>
+        /// <returns>The constructed internal cache key object.</returns>
         public Object CreateKey(String assemblyName, String typeName) =>
             _keyConstructor.Invoke([assemblyName, typeName]);
     }
